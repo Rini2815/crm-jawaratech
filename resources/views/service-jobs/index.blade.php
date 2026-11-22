@@ -20,6 +20,22 @@ body, html {
     background: #ffffff !important;
 }
 
+/* Kolom pencarian & filter */
+.crm-form-control {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #0f172a;
+    background-color: #ffffff;
+}
+.crm-form-control:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.25);
+    outline: none;
+}
+
 /* Tombol silang notifikasi: di ujung kanan, tanpa kotak */
 .alert-dismissible {
     position: relative;
@@ -401,6 +417,66 @@ body, html {
                 <i class="fas fa-plus-circle mr-1"></i> Tambah Unit Servis
             </button>
         </div>
+
+        <!-- Bar Pencarian, Filter & Urutan (otomatis: tanpa tombol terapkan) -->
+        <div class="card-body border-bottom bg-white py-3 px-4">
+            <form id="formFilterUnit" action="{{ route('service-jobs.index') }}" method="GET" autocomplete="off" class="row align-items-center">
+                <div class="col-lg-3 col-md-6 col-sm-12 mb-2 mb-lg-0">
+                    <div class="input-group">
+                        <div class="input-group-prepend input-group-text bg-white border-right-0 border-end-0 text-muted" style="border-radius: 6px 0 0 6px; border-color: #cbd5e1;">
+                            <i class="fas fa-search"></i>
+                        </div>
+                        <input type="text" id="inputCariUnit" name="search" class="form-control crm-form-control border-left-0 border-start-0" placeholder="Cari pemilik, WA, merek, atau tipe..." value="{{ request('search') }}" style="border-radius: 0 6px 6px 0;">
+                    </div>
+                </div>
+
+                <!-- Filter jenis unit -->
+                <div class="col-lg-2 col-md-3 col-sm-6 mb-2 mb-lg-0">
+                    <select name="jenis_unit" class="form-control crm-form-control filter-otomatis">
+                        <option value="">-- Semua Jenis --</option>
+                        @foreach(['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci'] as $j)
+                            <option value="{{ $j }}" {{ request('jenis_unit') === $j ? 'selected' : '' }}>{{ $j }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <!-- Filter status garansi -->
+                <div class="col-lg-2 col-md-3 col-sm-6 mb-2 mb-lg-0">
+                    <select name="status_garansi" class="form-control crm-form-control filter-otomatis">
+                        <option value="">-- Semua Garansi --</option>
+                        <option value="Aktif" {{ request('status_garansi') === 'Aktif' ? 'selected' : '' }}>Aktif (Ada Kartu)</option>
+                        <option value="Tidak Bergaransi" {{ request('status_garansi') === 'Tidak Bergaransi' ? 'selected' : '' }}>Tidak Bergaransi</option>
+                    </select>
+                </div>
+
+                <!-- Filter periode berdasarkan tanggal masuk -->
+                <div class="col-lg-2 col-md-3 col-sm-6 mb-2 mb-lg-0">
+                    <select name="periode" class="form-control crm-form-control filter-otomatis">
+                        <option value="">-- Semua Periode --</option>
+                        @foreach(['hari_ini' => 'Hari Ini', 'minggu_ini' => 'Minggu Ini', 'bulan_ini' => 'Bulan Ini', 'tahun_ini' => 'Tahun Ini'] as $nilai => $label)
+                            <option value="{{ $nilai }}" {{ request('periode') === $nilai ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <!-- Urutan -->
+                <div class="col-lg-2 col-md-3 col-sm-6 mb-2 mb-lg-0">
+                    <select name="urut" class="form-control crm-form-control filter-otomatis">
+                        <option value="terbaru" {{ $urut === 'terbaru' ? 'selected' : '' }}>Urutkan: Terbaru</option>
+                        <option value="terlama" {{ $urut === 'terlama' ? 'selected' : '' }}>Urutkan: Terlama</option>
+                        <option value="abjad" {{ $urut === 'abjad' ? 'selected' : '' }}>Urutkan: Abjad A-Z</option>
+                        <option value="abjad_desc" {{ $urut === 'abjad_desc' ? 'selected' : '' }}>Urutkan: Abjad Z-A</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-1 col-md-3 col-sm-12 d-flex">
+                    @if(request()->filled('search') || request()->filled('jenis_unit') || request()->filled('status_garansi') || request()->filled('periode') || $urut !== 'terbaru')
+                        <a href="{{ route('service-jobs.index') }}" class="btn btn-light shadow-sm" style="font-weight: 600; border-radius: 6px; border: 1px solid #cbd5e1;" title="Reset filter"><i class="fas fa-undo"></i></a>
+                    @endif
+                </div>
+            </form>
+        </div>
+
         <div class="card-body p-4 bg-white">
             <div class="table-responsive">
                 <table class="table table-hover table-bordered align-middle mb-0 super-thick-table">
@@ -456,7 +532,13 @@ body, html {
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Belum ada data unit yang terdaftar.</td>
+                            <td colspan="7" class="text-center text-muted py-4">
+                                @if(request()->filled('search') || request()->filled('jenis_unit') || request()->filled('status_garansi') || request()->filled('periode'))
+                                    Tidak ada data unit yang cocok dengan pencarian / filter.
+                                @else
+                                    Belum ada data unit yang terdaftar.
+                                @endif
+                            </td>
                         </tr>
                         @endforelse
                     </tbody>
@@ -630,6 +712,37 @@ $(document).ready(function(){
         $(".alert-success").fadeOut(500, function() { $(this).remove(); });
     }, 4000);
 });
+</script>
+
+<!-- Pencarian & filter otomatis (tanpa tombol terapkan) -->
+<script>
+(function () {
+    var form  = document.getElementById('formFilterUnit');
+    var input = document.getElementById('inputCariUnit');
+    if (!form || !input) return;
+
+    // Dropdown filter/urutan: langsung terapkan saat pilihan diganti
+    Array.prototype.forEach.call(form.querySelectorAll('select.filter-otomatis'), function (sel) {
+        sel.addEventListener('change', function () { form.submit(); });
+    });
+
+    // Kolom pencarian: terapkan otomatis setelah berhenti mengetik (0,5 detik)
+    var timer = null;
+    var nilaiAwal = input.value;
+    input.addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            if (input.value !== nilaiAwal) { form.submit(); }
+        }, 500);
+    });
+
+    // Setelah halaman dimuat ulang karena pencarian, kursor kembali ke akhir teks
+    if (input.value !== '') {
+        input.focus();
+        var panjang = input.value.length;
+        input.setSelectionRange(panjang, panjang);
+    }
+})();
 </script>
 
 <!-- Script modal konfirmasi hapus (JavaScript biasa, tidak bergantung Bootstrap/jQuery) -->

@@ -9,19 +9,96 @@ use Illuminate\Support\Facades\DB;
 
 class UnitController extends Controller
 {
-    public function index()
+    private const JENIS_UNIT = ['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci'];
+
+    public function index(Request $request)
     {
-        $unit     = Unit::with('konsumen')->orderByDesc('tanggal_masuk')->orderByDesc('id_unit')->get();
+        $query = Unit::with('konsumen');
+
+        // Pencarian: pemilik, no. WhatsApp, jenis, merek, dan tipe/model
+        if ($request->filled('search')) {
+            $kata = trim($request->search);
+            $query->where(function ($q) use ($kata) {
+                $q->where('merek', 'like', "%{$kata}%")
+                  ->orWhere('jenis_unit', 'like', "%{$kata}%")
+                  ->orWhere('tipe_model', 'like', "%{$kata}%")
+                  ->orWhereHas('konsumen', function ($k) use ($kata) {
+                      $k->where('nama', 'like', "%{$kata}%")
+                        ->orWhere('no_whatsapp', 'like', "%{$kata}%");
+                  });
+            });
+        }
+
+        // Filter jenis unit
+        if ($request->filled('jenis_unit') && in_array($request->jenis_unit, self::JENIS_UNIT, true)) {
+            $query->where('jenis_unit', $request->jenis_unit);
+        }
+
+        // Filter status garansi
+        if ($request->filled('status_garansi') && in_array($request->status_garansi, ['Aktif', 'Tidak Bergaransi'], true)) {
+            $query->where('status_garansi', $request->status_garansi);
+        }
+
+        // Filter periode berdasarkan tanggal masuk (hari ini, minggu ini, bulan ini, tahun ini)
+        if ($request->filled('periode')) {
+            $sekarang = now();
+
+            switch ($request->periode) {
+                case 'hari_ini':
+                    $query->whereDate('tanggal_masuk', $sekarang->toDateString());
+                    break;
+                case 'minggu_ini':
+                    $query->whereBetween('tanggal_masuk', [
+                        $sekarang->copy()->startOfWeek()->toDateString(),
+                        $sekarang->copy()->endOfWeek()->toDateString(),
+                    ]);
+                    break;
+                case 'bulan_ini':
+                    $query->whereYear('tanggal_masuk', $sekarang->year)
+                          ->whereMonth('tanggal_masuk', $sekarang->month);
+                    break;
+                case 'tahun_ini':
+                    $query->whereYear('tanggal_masuk', $sekarang->year);
+                    break;
+            }
+        }
+
+        // Pilihan urutan: terbaru (default), terlama, abjad (A-Z), abjad_desc (Z-A)
+        $urut = $request->query('urut', 'terbaru');
+        if (!in_array($urut, ['terbaru', 'terlama', 'abjad', 'abjad_desc'], true)) {
+            $urut = 'terbaru';
+        }
+
+        if ($urut === 'terlama') {
+            $query->orderBy('tanggal_masuk')->orderBy('id_unit');
+        } else {
+            // terbaru (juga dipakai sebagai urutan dasar untuk pilihan abjad)
+            $query->orderByDesc('tanggal_masuk')->orderByDesc('id_unit');
+        }
+
+        $unit = $query->get();
+
+        // Urut abjad berdasarkan nama pemilik (nama berasal dari relasi, jadi diurutkan di sini)
+        if ($urut === 'abjad') {
+            $unit = $unit->sortBy(fn ($u) => mb_strtolower($u->konsumen->nama ?? ''))->values();
+        } elseif ($urut === 'abjad_desc') {
+            $unit = $unit->sortByDesc(fn ($u) => mb_strtolower($u->konsumen->nama ?? ''))->values();
+        }
+
         $konsumen = Konsumen::orderBy('nama')->get();
 
-        $totalUnit       = $unit->count();
-        $unitAC          = $unit->where('jenis_unit', 'AC')->count();
-        $unitDispenser   = $unit->where('jenis_unit', 'Dispenser')->count();
-        $unitWaterHeater = $unit->where('jenis_unit', 'Water Heater')->count();
-        $unitMesinCuci   = $unit->where('jenis_unit', 'Mesin Cuci')->count();
+        // Kartu statistik: dihitung dari seluruh unit (tidak terpengaruh pencarian/filter)
+        $perJenis        = Unit::select('jenis_unit', DB::raw('COUNT(*) as total'))
+                               ->groupBy('jenis_unit')
+                               ->pluck('total', 'jenis_unit');
+        $totalUnit       = (int) $perJenis->sum();
+        $unitAC          = (int) ($perJenis['AC'] ?? 0);
+        $unitDispenser   = (int) ($perJenis['Dispenser'] ?? 0);
+        $unitWaterHeater = (int) ($perJenis['Water Heater'] ?? 0);
+        $unitMesinCuci   = (int) ($perJenis['Mesin Cuci'] ?? 0);
 
         return view('service-jobs.index', compact(
-            'unit', 'konsumen', 'totalUnit', 'unitAC', 'unitDispenser', 'unitWaterHeater', 'unitMesinCuci'
+            'unit', 'konsumen', 'totalUnit', 'unitAC', 'unitDispenser', 'unitWaterHeater', 'unitMesinCuci', 'urut'
         ));
     }
 

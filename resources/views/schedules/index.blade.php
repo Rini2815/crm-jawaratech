@@ -53,6 +53,7 @@
                     <div>
                         <span class="text-muted small d-block mb-1 text-uppercase fw-bold" style="font-size: 0.7rem;">Perawatan AC (3 Bln)</span>
                         <h4 class="fw-bold mb-0 text-dark">{{ $totalAc }} <span class="fs-6 fw-normal text-muted">Unit</span></h4>
+                        <span class="text-muted d-block" style="font-size: 0.7rem;">{{ $dueAc }} jatuh tempo s.d. bulan ini</span>
                     </div>
                     <div class="bg-primary bg-opacity-25 text-primary p-3 rounded-circle">
                         <i class="fas fa-snowflake fa-lg"></i>
@@ -66,6 +67,7 @@
                     <div>
                         <span class="text-muted small d-block mb-1 text-uppercase fw-bold" style="font-size: 0.7rem;">Dispenser (6 Bln)</span>
                         <h4 class="fw-bold mb-0 text-dark">{{ $totalDispenser }} <span class="fs-6 fw-normal text-muted">Unit</span></h4>
+                        <span class="text-muted d-block" style="font-size: 0.7rem;">{{ $dueDispenser }} jatuh tempo s.d. bulan ini</span>
                     </div>
                     <div class="bg-info bg-opacity-25 text-info p-3 rounded-circle">
                         <i class="fas fa-faucet fa-lg"></i>
@@ -79,6 +81,7 @@
                     <div>
                         <span class="text-muted small d-block mb-1 text-uppercase fw-bold" style="font-size: 0.7rem;">Water Heater (6 Bln)</span>
                         <h4 class="fw-bold mb-0 text-dark">{{ $totalWaterHeater }} <span class="fs-6 fw-normal text-muted">Unit</span></h4>
+                        <span class="text-muted d-block" style="font-size: 0.7rem;">{{ $dueWaterHeater }} jatuh tempo s.d. bulan ini</span>
                     </div>
                     <div class="p-3 rounded-circle" style="background-color: rgba(234, 88, 12, 0.15); color: #ea580c;">
                         <i class="fas fa-fire fa-lg"></i>
@@ -92,6 +95,7 @@
                     <div>
                         <span class="text-muted small d-block mb-1 text-uppercase fw-bold" style="font-size: 0.7rem;">Mesin Cuci (1 Thn)</span>
                         <h4 class="fw-bold mb-0 text-dark">{{ $totalMesinCuci }} <span class="fs-6 fw-normal text-muted">Unit</span></h4>
+                        <span class="text-muted d-block" style="font-size: 0.7rem;">{{ $dueMesinCuci }} jatuh tempo s.d. bulan ini</span>
                     </div>
                     <div class="bg-success bg-opacity-25 text-success p-3 rounded-circle">
                         <i class="fas fa-soap fa-lg"></i>
@@ -110,16 +114,16 @@
             <small class="text-muted">Pantau konsumen yang sudah waktunya perawatan berkala</small>
         </div>
 
-        <!-- BARIS PENCARIAN & FILTER (TERPISAH DARI HEADER) -->
+        <!-- BARIS PENCARIAN & FILTER (otomatis, tanpa tombol terapkan) -->
         <div class="px-4 py-3 border-bottom bg-white d-flex align-items-center flex-wrap gap-2">
             <!-- Search Bar -->
-            <div class="position-relative flex-grow-1" style="min-width: 260px;">
+            <div class="position-relative flex-grow-1" style="min-width: 240px;">
                 <i class="fas fa-search position-absolute text-secondary" style="left: 14px; top: 50%; transform: translateY(-50%); font-size: 0.85rem;"></i>
                 <input type="text" id="searchInput" class="form-control bg-white text-dark" placeholder="Cari nama pelanggan atau jenis unit..." style="padding-left: 40px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
             </div>
 
             <!-- Filter Perangkat -->
-            <select id="filterPerangkat" class="form-select bg-white text-dark" style="flex: 1 1 260px; max-width: 480px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
+            <select id="filterPerangkat" class="form-select bg-white text-dark" style="flex: 1 1 170px; max-width: 260px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
                 <option value="">-- Semua Perangkat --</option>
                 <option value="AC">AC (3 Bulan)</option>
                 <option value="Dispenser">Dispenser (6 Bulan)</option>
@@ -128,7 +132,7 @@
             </select>
 
             <!-- Filter Periode (berdasarkan tanggal jatuh tempo) -->
-            <select id="filterPeriode" class="form-select bg-white text-dark" style="flex: 1 1 200px; max-width: 300px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
+            <select id="filterPeriode" class="form-select bg-white text-dark" style="flex: 1 1 150px; max-width: 220px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
                 <option value="">-- Semua Periode --</option>
                 <option value="terlewat">Terlewat</option>
                 <option value="hari_ini">Hari Ini</option>
@@ -138,9 +142,26 @@
                 <option value="tahun_ini">Tahun Ini</option>
             </select>
 
-            <!-- Tombol Filter -->
-            <button type="button" id="btnFilter" class="btn text-white fw-bold d-flex align-items-center justify-content-center gap-2" style="background-color: #1e293b; border-radius: 6px; font-size: 0.875rem; height: 40px; min-width: 160px;">
-                <i class="fas fa-filter"></i> Filter
+            <!-- Filter Status Jatuh Tempo -->
+            <select id="filterStatus" class="form-select bg-white text-dark" style="flex: 1 1 170px; max-width: 240px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
+                <option value="">-- Semua Status --</option>
+                <option value="Terlewat">Terlewat</option>
+                <option value="Minggu 2">Minggu 2</option>
+                <option value="Minggu 1">Minggu 1</option>
+                <option value="Segera">Segera</option>
+                <option value="Mendatang">Mendatang</option>
+            </select>
+
+            <!-- Filter Status Follow-up -->
+            <select id="filterFollow" class="form-select bg-white text-dark" style="flex: 1 1 170px; max-width: 240px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.875rem; height: 40px;">
+                <option value="">-- Semua Follow-up --</option>
+                <option value="Belum Dihubungi">Belum Dihubungi</option>
+                <option value="Sudah Dihubungi">Sudah Dihubungi</option>
+            </select>
+
+            <!-- Tombol Reset -->
+            <button type="button" id="btnReset" class="btn text-white fw-bold d-flex align-items-center justify-content-center gap-2" style="background-color: #1e293b; border-radius: 6px; font-size: 0.875rem; height: 40px; min-width: 110px;" title="Kosongkan pencarian dan semua filter">
+                <i class="fas fa-undo"></i> Reset
             </button>
         </div>
 
@@ -175,8 +196,11 @@
                                 'Dispenser'    => 'fa-faucet',
                                 default        => 'fa-soap',
                             };
+                            // Status follow-up yang tampil di badge (dipakai juga untuk filter)
+                            $statusFollow = $j->follow_status
+                                ?: ($j->status_label !== 'Mendatang' ? 'Belum Dihubungi' : '');
                         @endphp
-                        <tr data-kategori="{{ $j->kelompok }}" data-jatuh-tempo="{{ $j->jatuh_tempo->toDateString() }}">
+                        <tr data-kategori="{{ $j->kelompok }}" data-jatuh-tempo="{{ $j->jatuh_tempo->toDateString() }}" data-status="{{ $j->status_label }}" data-follow="{{ $statusFollow }}">
                             <td class="py-3 text-secondary text-center fw-bold">{{ $loop->iteration }}</td>
                             <td class="py-3 fw-bold text-dark">
                                 {{ $j->nama_pelanggan }}
@@ -220,6 +244,11 @@
                             <td colspan="8" class="text-center text-muted py-4">Belum ada unit yang terdaftar untuk dipantau perawatannya.</td>
                         </tr>
                         @endforelse
+                        @if($schedules->isNotEmpty())
+                        <tr id="barisKosongFilter" style="display: none;">
+                            <td colspan="8" class="text-center text-muted py-4">Tidak ada data yang cocok dengan pencarian / filter.</td>
+                        </tr>
+                        @endif
                     </tbody>
                 </table>
             </div>
@@ -247,7 +276,7 @@
         border-width: 2px !important;
         border-color: #cbd5e1 !important;
     }
-    #btnFilter:hover {
+    #btnReset:hover {
         background-color: #0f172a !important;
     }
 
@@ -277,14 +306,17 @@
     .alert-danger .alert-close { color: #991b1b; }
 </style>
 
-<!-- Filter Live Search + Filter Perangkat + Filter Periode (Client-Side, tanpa jQuery) -->
+<!-- Filter Live Search + Perangkat + Periode + Status + Follow-up (Client-Side, otomatis, tanpa jQuery) -->
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    var searchInput = document.getElementById('searchInput');
-    var filterSelect = document.getElementById('filterPerangkat');
+    var searchInput   = document.getElementById('searchInput');
+    var filterSelect  = document.getElementById('filterPerangkat');
     var filterPeriode = document.getElementById('filterPeriode');
-    var btnFilter = document.getElementById('btnFilter');
-    var rows = document.querySelectorAll('#reminderTableBody tr');
+    var filterStatus  = document.getElementById('filterStatus');
+    var filterFollow  = document.getElementById('filterFollow');
+    var btnReset      = document.getElementById('btnReset');
+    var barisKosong   = document.getElementById('barisKosongFilter');
+    var rows = document.querySelectorAll('#reminderTableBody tr[data-kategori]');
 
     // Ubah objek Date menjadi teks "YYYY-MM-DD" (waktu lokal) agar mudah dibandingkan
     function ymd(d) {
@@ -329,22 +361,44 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function terapkanFilter() {
-        var keyword = searchInput.value.toLowerCase();
+        var keyword  = searchInput.value.toLowerCase();
         var kategori = filterSelect.value;
-        var periode = filterPeriode.value;
+        var periode  = filterPeriode.value;
+        var status   = filterStatus.value;
+        var follow   = filterFollow.value;
+        var tampil   = 0;
 
         rows.forEach(function (row) {
-            var cocokTeks = row.textContent.toLowerCase().indexOf(keyword) > -1;
+            var cocokTeks     = row.textContent.toLowerCase().indexOf(keyword) > -1;
             var cocokKategori = kategori === '' || row.getAttribute('data-kategori') === kategori;
-            var cocokWaktu = cocokPeriode(row.getAttribute('data-jatuh-tempo'), periode);
-            row.style.display = (cocokTeks && cocokKategori && cocokWaktu) ? '' : 'none';
+            var cocokWaktu    = cocokPeriode(row.getAttribute('data-jatuh-tempo'), periode);
+            var cocokStatus   = status === '' || row.getAttribute('data-status') === status;
+            var cocokFollow   = follow === '' || row.getAttribute('data-follow') === follow;
+            var cocok = cocokTeks && cocokKategori && cocokWaktu && cocokStatus && cocokFollow;
+
+            row.style.display = cocok ? '' : 'none';
+            if (cocok) tampil++;
         });
+
+        if (barisKosong) {
+            barisKosong.style.display = tampil === 0 ? '' : 'none';
+        }
     }
 
-    searchInput.addEventListener('keyup', terapkanFilter);
+    searchInput.addEventListener('input', terapkanFilter);
     filterSelect.addEventListener('change', terapkanFilter);
     filterPeriode.addEventListener('change', terapkanFilter);
-    btnFilter.addEventListener('click', terapkanFilter);
+    filterStatus.addEventListener('change', terapkanFilter);
+    filterFollow.addEventListener('change', terapkanFilter);
+
+    btnReset.addEventListener('click', function () {
+        searchInput.value = '';
+        filterSelect.value = '';
+        filterPeriode.value = '';
+        filterStatus.value = '';
+        filterFollow.value = '';
+        terapkanFilter();
+    });
 
     // Notifikasi hilang otomatis setelah 4 detik
     setTimeout(function () {

@@ -31,13 +31,22 @@ class SchedulesController extends Controller
         // Kartu ringkasan: unit yang sudah jatuh tempo / terlewat sampai akhir bulan ini
         $perluDihubungi  = $schedules->filter(fn ($j) => $j->jatuh_tempo->lte($akhirBulan));
         $totalJatuhTempo = $perluDihubungi->count();
-        $totalAc         = $perluDihubungi->where('kelompok', 'AC')->count();
-        $totalDispenser  = $perluDihubungi->where('kelompok', 'Dispenser')->count();
-        $totalWaterHeater = $perluDihubungi->where('kelompok', 'Water Heater')->count();
-        $totalMesinCuci  = $perluDihubungi->where('kelompok', 'Mesin Cuci')->count();
+
+        // Kartu per jenis: total unit yang dipantau + jumlah yang jatuh tempo s.d. bulan ini
+        $totalAc          = $schedules->where('kelompok', 'AC')->count();
+        $totalDispenser   = $schedules->where('kelompok', 'Dispenser')->count();
+        $totalWaterHeater = $schedules->where('kelompok', 'Water Heater')->count();
+        $totalMesinCuci   = $schedules->where('kelompok', 'Mesin Cuci')->count();
+
+        $dueAc          = $perluDihubungi->where('kelompok', 'AC')->count();
+        $dueDispenser   = $perluDihubungi->where('kelompok', 'Dispenser')->count();
+        $dueWaterHeater = $perluDihubungi->where('kelompok', 'Water Heater')->count();
+        $dueMesinCuci   = $perluDihubungi->where('kelompok', 'Mesin Cuci')->count();
 
         return view('schedules.index', compact(
-            'schedules', 'totalJatuhTempo', 'totalAc', 'totalDispenser', 'totalWaterHeater', 'totalMesinCuci'
+            'schedules', 'totalJatuhTempo',
+            'totalAc', 'totalDispenser', 'totalWaterHeater', 'totalMesinCuci',
+            'dueAc', 'dueDispenser', 'dueWaterHeater', 'dueMesinCuci'
         ));
     }
 

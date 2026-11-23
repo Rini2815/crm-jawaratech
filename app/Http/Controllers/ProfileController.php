@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
+use Illuminate\Support\Facades\Validator;
 
 class ProfileController extends Controller
 {
@@ -38,28 +38,43 @@ class ProfileController extends Controller
     }
 
     /**
-     * Menampilkan halaman ubah password
+     * Halaman /ubah-password lama: sekarang dialihkan ke Manajemen Profil Akses
+     * dan pop-up ubah kata sandi langsung dibuka.
      */
     public function editPassword()
     {
-        return view('profile.password');
+        return redirect()->route('profile.edit')->with('open_pw_modal', true);
     }
 
     /**
-     * Menyimpan password baru
+     * Menyimpan password baru (selalu kembali ke halaman Manajemen Profil Akses).
+     * - Berhasil: notifikasi hijau di halaman profil.
+     * - Gagal: pop-up terbuka lagi dengan pesan error di dalamnya.
      */
     public function updatePassword(Request $request)
     {
-        $request->validate([
+        $validator = Validator::make($request->all(), [
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password'         => ['required', 'confirmed', 'min:8'],
+        ], [
+            'current_password.required'         => 'Kata sandi saat ini wajib diisi.',
+            'current_password.current_password' => 'Kata sandi saat ini salah.',
+            'password.required'                 => 'Kata sandi baru wajib diisi.',
+            'password.confirmed'                => 'Konfirmasi kata sandi baru tidak cocok.',
+            'password.min'                      => 'Kata sandi baru minimal 8 karakter.',
         ]);
+
+        if ($validator->fails()) {
+            return redirect()->route('profile.edit')
+                ->withErrors($validator, 'updatePassword');
+        }
 
         Auth::user()->update([
             'password' => Hash::make($request->password),
         ]);
 
-        return redirect()->route('password.edit')->with('success', 'Password berhasil diubah.');
+        return redirect()->route('profile.edit')
+            ->with('success', 'Kata sandi berhasil diubah. Gunakan kata sandi baru pada login berikutnya.');
     }
 
     /**

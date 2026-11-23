@@ -48,8 +48,9 @@ class ProfileAuthController extends Controller
                 'role' => $role,
                 'role_color' => $roleColor,
                 'is_you' => $isYou,
-                // Sesuai FR10: hanya akun non-Superadmin yang boleh dimasuki
-                'can_impersonate' => !$isSuperadmin && !$isYou && $user->status === 'Aktif',
+                // REVISI: Superadmin boleh masuk ke akun siapa pun (termasuk Superadmin lain),
+                // kecuali akun sendiri dan akun yang tidak aktif.
+                'can_impersonate' => !$isYou && $user->status === 'Aktif',
             ]);
         }
 
@@ -71,10 +72,8 @@ class ProfileAuthController extends Controller
                 ->with('error', 'Anda sedang memakai akun ini.');
         }
 
-        if ((int) $target->id_role === 1) {
-            return redirect()->route('users.profile-auth')
-                ->with('error', 'Akun Superadmin tidak dapat dimasuki lewat fitur ini.');
-        }
+        // REVISI: blokir "akun Superadmin tidak dapat dimasuki" DIHAPUS.
+        // Superadmin sekarang boleh masuk ke Superadmin lain.
 
         if ($target->status !== 'Aktif') {
             return redirect()->route('users.profile-auth')
@@ -84,14 +83,18 @@ class ProfileAuthController extends Controller
         // Catat siapa masuk ke akun siapa (jejak audit sederhana di storage/logs/laravel.log)
         Log::info('Impersonate: pengguna #' . Auth::id() . ' masuk sebagai #' . $target->id_pengguna . ' (' . $target->nama . ')');
 
-        // 1. Simpan ID admin asli ke session
-        session()->put('admin_asli', Auth::id());
+        // 1. Simpan ID admin asli ke session.
+        //    REVISI: hanya disimpan kalau belum ada, supaya kalau pindah berantai
+        //    (Admin -> Octavia -> Ratna) tombol "Kembali" tetap mengarah ke Admin asli.
+        if (!session()->has('admin_asli')) {
+            session()->put('admin_asli', Auth::id());
+        }
 
         // 2. Pindah sesi login ke akun target tanpa password
         Auth::loginUsingId($target->id_pengguna);
 
         // 3. Arahkan ke Dashboard
-        return redirect()->route('dashboard')->with('success', 'Berhasil beralih akun!');
+        return redirect()->route('dashboard')->with('success', 'Berhasil beralih akun ke ' . $target->nama . '!');
     }
 
     /**

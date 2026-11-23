@@ -7,6 +7,12 @@
     <meta name="csrf-token" content="{{ csrf_token() }}" />
     <title>@yield('title', 'CRM Jawaratech')</title>
 
+    <!-- Favicon (logo Jawaratech) -->
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('image/logo.png') }}?v=1">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('image/logo.png') }}?v=1">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('image/logo.png') }}?v=1">
+    <link rel="apple-touch-icon" href="{{ asset('image/logo.png') }}?v=1">
+
     <!-- Google Font 'Inter' (cukup dimuat sekali di sini, tanpa @import di CSS) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,6 +25,37 @@
     <link href="https://cdn.jsdelivr.net/npm/startbootstrap-sb-admin@7.0.7/dist/css/styles.css" rel="stylesheet" />
 
     <style>
+        /* ===== Skala tampilan otomatis (setara zoom browser) =====
+           Layar lebar  : 67%  (tampilan seperti zoom 67%)
+           Layar sedang : 80%
+           Layar kecil  : 90%
+           Tablet/HP    : 100% (tidak diubah, tetap responsif bawaan)
+           Ubah angka --ui-zoom kalau terasa terlalu kecil/besar. */
+        :root { --ui-zoom: 1; }
+
+        /* Layar dengan skala Windows 100% */
+        @media (min-width: 1700px) { :root { --ui-zoom: 0.67; } }
+        @media (min-width: 1200px) and (max-width: 1699.98px) { :root { --ui-zoom: 0.8; } }
+        @media (min-width: 992px) and (max-width: 1199.98px) { :root { --ui-zoom: 0.9; } }
+
+        /* Layar dengan skala Windows 125% / 150% (lebar CSS terbaca lebih kecil dari lebar layar asli) */
+        @media (min-width: 1200px) and (min-resolution: 1.25dppx) { :root { --ui-zoom: 0.67; } }
+        @media (min-width: 992px) and (max-width: 1199.98px) and (min-resolution: 1.25dppx) { :root { --ui-zoom: 0.75; } }
+
+        @media (min-width: 992px) {
+            html { zoom: var(--ui-zoom); }
+
+            /* Kompensasi tinggi layar supaya sidebar tetap penuh sampai bawah */
+            #layoutSidenav #layoutSidenav_nav { height: calc(100vh / var(--ui-zoom)) !important; }
+            #layoutSidenav #layoutSidenav_content { min-height: calc(100vh / var(--ui-zoom) - 3.5rem); }
+
+            /* Kompensasi lapisan gelap pop-up (modal) supaya menutup seluruh layar */
+            .modal-backdrop {
+                width: calc(100vw / var(--ui-zoom)) !important;
+                height: calc(100vh / var(--ui-zoom)) !important;
+            }
+        }
+
         /* ===== Font Inter ===== */
         body, button, input, select, textarea, .table th, .table td, .badge {
             font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
@@ -151,6 +188,37 @@
         @keyframes toastMasuk {
             from { opacity: 0; transform: translateX(40px); }
             to   { opacity: 1; transform: translateX(0); }
+        }
+
+        /* ===== Ikon mata (lihat/sembunyikan) kolom kata sandi ===== */
+        /* Sembunyikan ikon mata bawaan Edge supaya tidak dobel */
+        input[type="password"]::-ms-reveal,
+        input[type="password"]::-ms-clear { display: none; }
+
+        .pw-toggle {
+            cursor: pointer;
+            user-select: none;
+            color: #64748b;
+            transition: color 0.2s ease;
+        }
+        .pw-toggle:hover { color: #2563eb; }
+        .pw-toggle.input-group-text {
+            background: #f8fafc;
+            border-left: 0;
+            justify-content: center;
+            min-width: 46px;
+        }
+        .pw-has-toggle { border-right: 0 !important; }
+
+        /* Untuk kolom kata sandi yang tidak memakai input-group */
+        .pw-wrap { position: relative; }
+        .pw-wrap input { padding-right: 42px; }
+        .pw-wrap .pw-float {
+            position: absolute;
+            top: 50%;
+            right: 14px;
+            transform: translateY(-50%);
+            z-index: 5;
         }
     </style>
 
@@ -317,6 +385,69 @@
             }
         </script>
     @endif
+
+    <!-- Ikon mata: tampilkan / sembunyikan kata sandi (awalnya selalu titik-titik) -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var ikon = function (tampil) {
+                return '<i class="fas ' + (tampil ? 'fa-eye-slash' : 'fa-eye') + '"></i>';
+            };
+
+            document.querySelectorAll('input[type="password"]').forEach(function (input) {
+                if (input.dataset.pwToggle) return;
+                input.dataset.pwToggle = '1';
+
+                var tombol = document.createElement('span');
+                tombol.className = 'pw-toggle';
+                tombol.setAttribute('role', 'button');
+                tombol.setAttribute('tabindex', '0');
+                tombol.setAttribute('title', 'Lihat kata sandi');
+                tombol.innerHTML = ikon(false);
+
+                var grup = input.closest('.input-group');
+                if (grup) {
+                    tombol.classList.add('input-group-text');
+                    input.classList.add('pw-has-toggle');
+                    input.insertAdjacentElement('afterend', tombol);
+                } else {
+                    var pembungkus = document.createElement('div');
+                    pembungkus.className = 'pw-wrap';
+                    input.parentNode.insertBefore(pembungkus, input);
+                    pembungkus.appendChild(input);
+                    tombol.classList.add('pw-float');
+                    pembungkus.appendChild(tombol);
+                }
+
+                var ubah = function () {
+                    var tampil = input.type === 'password';
+                    input.type = tampil ? 'text' : 'password';
+                    tombol.innerHTML = ikon(tampil);
+                    tombol.setAttribute('title', tampil ? 'Sembunyikan kata sandi' : 'Lihat kata sandi');
+                };
+
+                // mousedown dicegah supaya kursor di kolom isian tidak hilang saat mata diklik
+                tombol.addEventListener('mousedown', function (e) { e.preventDefault(); });
+                tombol.addEventListener('click', ubah);
+                tombol.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ubah(); }
+                });
+            });
+
+            // Saat pop-up ditutup, semua kolom kembali ke titik-titik
+            document.addEventListener('hidden.bs.modal', function (e) {
+                e.target.querySelectorAll('input[data-pw-toggle]').forEach(function (inp) {
+                    if (inp.type === 'text') {
+                        inp.type = 'password';
+                        var t = inp.parentNode.querySelector('.pw-toggle');
+                        if (t) {
+                            t.innerHTML = ikon(false);
+                            t.setAttribute('title', 'Lihat kata sandi');
+                        }
+                    }
+                });
+            });
+        });
+    </script>
 
     @stack('scripts')
 </body>

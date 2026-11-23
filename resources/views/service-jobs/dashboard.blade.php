@@ -339,22 +339,27 @@
             @endif
         </div>
         <div class="card-body px-4 pb-4">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 bg-transparent" width="100%" cellspacing="0">
-                    <thead class="table-light text-uppercase fs-7 text-secondary border-bottom border-secondary border-opacity-25" style="background: rgba(255, 255, 255, 0.5);">
+            <div class="table-responsive antrean-wrap">
+                <table class="table table-hover align-middle mb-0 tabel-antrean" width="100%" cellspacing="0">
+                    <thead>
                         <tr>
-                            <th class="py-3 text-secondary">No</th>
-                            <th class="py-3 text-secondary">Nama Konsumen</th>
-                            <th class="py-3 text-secondary">Jenis Unit</th>
-                            <th class="py-3 text-secondary">Status Servis</th>
+                            <th style="width: 90px;">No</th>
+                            <th>Nama Konsumen</th>
+                            <th>Jenis Unit</th>
+                            <th>Status Servis</th>
                         </tr>
                     </thead>
                     <tbody class="border-top-0">
                         
                         @forelse($antreanTerbaru ?? [] as $index =>$antrean)
-                            <tr class="border-bottom border-secondary border-opacity-10">
-                                <td class="py-3 fw-semibold text-dark">{{ $index + 1 }}</td>
-                                <td class="py-3 text-dark">{{ $antrean->nama }}</td>
+                            <tr>
+                                <td><span class="no-urut">{{ $index + 1 }}</span></td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <span class="avatar-nama">{{ strtoupper(mb_substr($antrean->nama ?? '?', 0, 1)) }}</span>
+                                        <span class="fw-semibold text-dark">{{ $antrean->nama }}</span>
+                                    </div>
+                                </td>
                                 <td class="py-3">
                                     <span class="badge px-3 py-2 fw-bold shadow-sm" style="background-color: rgba(13, 110, 253, 0.12); color: #0d6efd; border: 1px solid rgba(13, 110, 253, 0.4);">
                                         {{ $antrean->jenis_unit }}
@@ -398,6 +403,80 @@ body, html {
 }
 .table-hover tbody tr:hover {
     background-color: rgba(0, 0, 0, 0.04) !important;
+}
+
+/* ===== Tabel Daftar Antrean Servis Terbaru: tampilan elegan & profesional =====
+   Header navy dengan aksen biru muda, garis pemisah antar baris yang jelas,
+   baris selang-seling, dan sorotan lembut saat kursor diarahkan.
+   Ubah warna di bawah ini kalau mau disesuaikan. */
+.antrean-wrap {
+    background: #ffffff;
+    border: 1.5px solid #94a3b8;
+    border-radius: 16px;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+.tabel-antrean {
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 0;
+    background: #ffffff;
+}
+.tabel-antrean thead th {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+    color: #f8fafc !important;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 1rem 1.25rem !important;
+    border: 0 !important;
+    border-bottom: 3px solid #38bdf8 !important;
+    box-shadow: none !important;
+    white-space: nowrap;
+}
+.tabel-antrean tbody td {
+    padding: 0.95rem 1.25rem !important;
+    border: 0 !important;
+    border-bottom: 1.5px solid #cbd5e1 !important;
+    background-color: #ffffff;
+    box-shadow: none !important;
+    transition: background-color 0.2s ease;
+}
+.tabel-antrean tbody tr:nth-child(even) td { background-color: #f8fafc; }
+.tabel-antrean tbody tr:last-child td { border-bottom: 0 !important; }
+.tabel-antrean tbody tr:hover td { background-color: #eff6ff !important; }
+.tabel-antrean tbody tr:hover td:first-child { box-shadow: inset 4px 0 0 #1e3a8a !important; }
+
+/* Nomor urut berbentuk lingkaran */
+.tabel-antrean .no-urut {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #eff6ff;
+    border: 1.5px solid #bfdbfe;
+    color: #1e3a8a;
+    font-weight: 700;
+    font-size: 0.85rem;
+}
+
+/* Inisial nama konsumen */
+.tabel-antrean .avatar-nama {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    margin-right: 12px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    box-shadow: 0 2px 6px rgba(30, 58, 138, 0.35);
 }
 </style>
 

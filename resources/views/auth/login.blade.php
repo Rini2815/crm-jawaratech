@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - CRM Jawaratech</title>
+
+    <!-- Favicon (logo Jawaratech) -->
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('image/logo.png') }}?v=1">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('image/logo.png') }}?v=1">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('image/logo.png') }}?v=1">
+    <link rel="apple-touch-icon" href="{{ asset('image/logo.png') }}?v=1">
+
     <!-- Font Awesome untuk Icon -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
@@ -177,6 +184,41 @@
             font-size: 12px;
         }
 
+        /* Sembunyikan ikon mata bawaan Edge supaya tidak dobel */
+        .input-wrapper input[type="password"]::-ms-reveal,
+        .input-wrapper input[type="password"]::-ms-clear {
+            display: none;
+        }
+
+        /* Isian otomatis browser (autofill): hilangkan latar putih bawaan Edge/Chrome */
+        .input-wrapper input:-webkit-autofill,
+        .input-wrapper input:-webkit-autofill:hover,
+        .input-wrapper input:-webkit-autofill:focus,
+        .input-wrapper input:-webkit-autofill:active {
+            -webkit-text-fill-color: #ffffff !important;
+            caret-color: #ffffff;
+            border-radius: 6px;
+            transition: background-color 600000s ease-in-out 0s, color 600000s ease-in-out 0s;
+        }
+
+        /* Tombol ikon mata (lihat/sembunyikan password) */
+        .toggle-password {
+            background: transparent;
+            border: none;
+            outline: none;
+            padding: 6px 2px 6px 8px;
+            cursor: pointer;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 14px;
+            transition: color 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .toggle-password:hover,
+        .toggle-password:focus-visible {
+            color: #ffffff;
+        }
+
         .options {
             display: flex;
             justify-content: space-between;
@@ -302,6 +344,30 @@
             background: rgba(0, 255, 0, 0.2);
             border: 1px solid rgba(0, 255, 0, 0.4);
         }
+
+        /* ===== Skala tampilan otomatis (sama seperti layout utama) =====
+           Layar lebar  : 67%
+           Layar sedang : 80%
+           Layar kecil  : 90%
+           Tablet/HP    : 100% (tidak diubah)
+           Ubah angka --ui-zoom kalau terasa terlalu kecil/besar. */
+        :root { --ui-zoom: 1; }
+
+        /* Layar dengan skala Windows 100% */
+        @media (min-width: 1700px) { :root { --ui-zoom: 0.67; } }
+        @media (min-width: 1200px) and (max-width: 1699.98px) { :root { --ui-zoom: 0.8; } }
+        @media (min-width: 992px) and (max-width: 1199.98px) { :root { --ui-zoom: 0.9; } }
+
+        /* Layar dengan skala Windows 125% / 150% */
+        @media (min-width: 1200px) and (min-resolution: 1.25dppx) { :root { --ui-zoom: 0.67; } }
+        @media (min-width: 992px) and (max-width: 1199.98px) and (min-resolution: 1.25dppx) { :root { --ui-zoom: 0.75; } }
+
+        @media (min-width: 992px) {
+            html { zoom: var(--ui-zoom); }
+
+            /* Kompensasi tinggi layar supaya latar belakang tetap penuh */
+            body { height: calc(100vh / var(--ui-zoom)); }
+        }
     </style>
 </head>
 <body>
@@ -371,6 +437,10 @@
                     <div class="input-wrapper">
                         <i class="fa-solid fa-lock"></i>
                         <input type="password" name="password" required placeholder="Masukkan password Anda">
+                        <!-- Ikon mata: lihat / sembunyikan password -->
+                        <button type="button" class="toggle-password" id="togglePassword" aria-label="Lihat password" title="Lihat password">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
                     </div>
                 </div>
                 
@@ -396,6 +466,28 @@
             </div>
         </div>
     </div>
+
+    <!-- Ikon mata: awalnya password tampil titik-titik, klik untuk melihat -->
+    <script>
+        (function () {
+            var tombol = document.getElementById('togglePassword');
+            var input  = document.querySelector('input[name="password"]');
+            if (!tombol || !input) return;
+
+            var ikon = tombol.querySelector('i');
+
+            // Cegah kursor hilang dari kolom password saat mata diklik
+            tombol.addEventListener('mousedown', function (e) { e.preventDefault(); });
+
+            tombol.addEventListener('click', function () {
+                var tampil = input.type === 'password';
+                input.type = tampil ? 'text' : 'password';
+                ikon.className = 'fa-solid ' + (tampil ? 'fa-eye-slash' : 'fa-eye');
+                tombol.setAttribute('title', tampil ? 'Sembunyikan password' : 'Lihat password');
+                tombol.setAttribute('aria-label', tampil ? 'Sembunyikan password' : 'Lihat password');
+            });
+        })();
+    </script>
 
 </body>
 </html>

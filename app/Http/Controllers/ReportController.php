@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 
 class ReportController extends Controller
@@ -59,8 +58,8 @@ class ReportController extends Controller
 
     /**
      * Query dasar yang dipakai bersama oleh tampilan web, PDF, dan Excel.
-     * Satu baris = satu servis, lengkap dengan konsumen, unit, teknisi,
-     * dan follow-up terakhir untuk unit tersebut (tanpa membuat baris dobel).
+     * Satu baris = satu unit servis, lengkap dengan konsumen, teknisi, rincian biaya,
+     * dan follow-up terakhir untuk unit servis tersebut (tanpa membuat baris dobel).
      *
      * Mendukung:
      *  - filter periode : dari & sampai (interval), bulan, tahun
@@ -78,56 +77,41 @@ class ReportController extends Controller
         $cari       = trim((string) $request->input('cari'));
         $urut       = $request->input('urut', 'terbaru');
 
-        // Follow-up: ambil SATU record utuh (bukan MAX per kolom), supaya jadwal, status
-        // dan catatan berasal dari record yang sama dengan halaman Follow-up.
-        // - Kalau tr_follow_up punya id_servis (dan tr_servis juga), dicocokkan per servis.
-        // - Kalau tidak, dipakai follow-up paling baru milik unit tersebut.
-        $pkFu = null;
-        foreach (['id_follow_up', 'id_followup', 'id_fu', 'id'] as $c) {
-            if (Schema::hasColumn('tr_follow_up', $c)) { $pkFu = $c; break; }
-        }
-        $perServis = Schema::hasColumn('tr_follow_up', 'id_servis')
-            && Schema::hasColumn('tr_servis', 'id_servis');
-        $kunciFu = $perServis ? 'id_servis' : 'id_unit';
+        // Follow-up: ambil SATU record utuh (yang terbaru) per unit servis, supaya jadwal,
+        // status dan catatan berasal dari record yang sama dengan halaman Follow-up.
+        $terbaru = DB::table('tr_follow_up')
+            ->whereNotNull('id_servis_unit')
+            ->select(DB::raw('MAX(id_follow_up) as id_terbaru'))
+            ->groupBy('id_servis_unit');
 
-        if ($pkFu) {
-            $terbaru = DB::table('tr_follow_up')
-                ->select(DB::raw("MAX({$pkFu}) as id_terbaru"))
-                ->groupBy($kunciFu);
+        $followUp = DB::table('tr_follow_up')
+            ->whereIn('id_follow_up', $terbaru)
+            ->select(
+                'id_servis_unit',
+                'tanggal_jadwal as tanggal_jadwal_fu',
+                'status as status_follow_up',
+                'catatan_hasil'
+            );
 
-            $followUp = DB::table('tr_follow_up')
-                ->whereIn($pkFu, $terbaru)
-                ->select(
-                    $kunciFu,
-                    'tanggal_jadwal as tanggal_jadwal_fu',
-                    'status as status_follow_up',
-                    'catatan_hasil'
-                );
-        } else {
-            // Tidak ketemu kolom ID: cara lama sebagai cadangan
-            $perServis = false;
-            $followUp = DB::table('tr_follow_up')
-                ->select(
-                    'id_unit',
-                    DB::raw('MAX(tanggal_jadwal) as tanggal_jadwal_fu'),
-                    DB::raw('MAX(status) as status_follow_up'),
-                    DB::raw('MAX(catatan_hasil) as catatan_hasil')
-                )
-                ->groupBy('id_unit');
-        }
-
-        $query = DB::table('tr_servis')
-            ->join('ms_unit', 'tr_servis.id_unit', '=', 'ms_unit.id_unit')
-            ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
+        $query = DB::table('tr_servis_unit')
+            ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->join('ms_unit', 'tr_servis_unit.id_unit', '=', 'ms_unit.id_unit')
+            ->join('ms_konsumen', 'tr_servis.id_konsumen', '=', 'ms_konsumen.id_konsumen')
             ->leftJoin('ms_teknisi', 'tr_servis.id_teknisi', '=', 'ms_teknisi.id_teknisi')
-            ->leftJoinSub($followUp, 'fu', $perServis ? 'fu.id_servis' : 'fu.id_unit', '=', $perServis ? 'tr_servis.id_servis' : 'tr_servis.id_unit')
+            ->leftJoinSub($followUp, 'fu', 'fu.id_servis_unit', '=', 'tr_servis_unit.id_servis_unit')
             ->select(
                 'tr_servis.*',
-                'ms_unit.jenis_unit',
+                'tr_servis_unit.id_servis_unit',
+                'tr_servis_unit.keluhan',
+                'tr_servis_unit.kelengkapan',
+                'tr_servis_unit.status',
+                'tr_servis_unit.tanggal_estimasi_selesai',
+                'tr_servis_unit.masa_garansi_hari',
+                'tr_servis_unit.garansi_berakhir',
+                'ms_unit.id_unit',
                 'ms_unit.merek',
                 'ms_unit.tipe_model',
-                'ms_unit.tanggal_masuk',
-                'ms_unit.status_garansi',
+                'ms_unit.garansi_brand',
                 'ms_konsumen.id_konsumen',
                 'ms_konsumen.nama',
                 'ms_konsumen.no_whatsapp',
@@ -136,6 +120,34 @@ class ReportController extends Controller
                 'fu.tanggal_jadwal_fu',
                 'fu.status_follow_up',
                 'fu.catatan_hasil'
+            )
+            // Jenis unit: kalau "Lainnya", tampilkan nama yang diketik manual
+            ->addSelect(DB::raw("CASE WHEN ms_unit.jenis_unit = 'Lainnya' AND ms_unit.jenis_unit_lainnya IS NOT NULL AND ms_unit.jenis_unit_lainnya <> '' THEN ms_unit.jenis_unit_lainnya ELSE ms_unit.jenis_unit END AS jenis_unit"))
+            // Status garansi lama: "Aktif" jika garansi brand terisi
+            ->addSelect(DB::raw("CASE WHEN ms_unit.garansi_brand IS NULL OR ms_unit.garansi_brand = '' OR ms_unit.garansi_brand = 'Tidak Bergaransi' THEN 'Tidak Bergaransi' ELSE 'Aktif' END AS status_garansi"))
+            // Tanggal closing = riwayat status "Selesai" terakhir pada unit servis ini
+            ->addSelect(DB::raw("CASE WHEN tr_servis_unit.status = 'Selesai' THEN (SELECT MAX(r.created_at) FROM tr_riwayat_status r WHERE r.id_servis_unit = tr_servis_unit.id_servis_unit AND r.status_baru = 'Selesai') END AS tanggal_closing"))
+            // Biaya per jenis dari rincian unit servis
+            ->selectSub(
+                fn ($q) => $q->from('tr_servis_detail')
+                    ->whereColumn('tr_servis_detail.id_servis_unit', 'tr_servis_unit.id_servis_unit')
+                    ->where('tr_servis_detail.jenis', 'Jasa')
+                    ->selectRaw('COALESCE(SUM(tr_servis_detail.subtotal), 0)'),
+                'biaya_jasa'
+            )
+            ->selectSub(
+                fn ($q) => $q->from('tr_servis_detail')
+                    ->whereColumn('tr_servis_detail.id_servis_unit', 'tr_servis_unit.id_servis_unit')
+                    ->where('tr_servis_detail.jenis', 'Sparepart')
+                    ->selectRaw('COALESCE(SUM(tr_servis_detail.subtotal), 0)'),
+                'biaya_sparepart'
+            )
+            ->selectSub(
+                fn ($q) => $q->from('tr_servis_detail')
+                    ->whereColumn('tr_servis_detail.id_servis_unit', 'tr_servis_unit.id_servis_unit')
+                    ->where('tr_servis_detail.jenis', 'Transport')
+                    ->selectRaw('COALESCE(SUM(tr_servis_detail.subtotal), 0)'),
+                'biaya_transport'
             );
 
         // ===== Filter =====
@@ -162,16 +174,13 @@ class ReportController extends Controller
                   ->orWhere('ms_konsumen.no_whatsapp', 'like', "%{$cari}%")
                   ->orWhere('ms_konsumen.alamat', 'like', "%{$cari}%")
                   ->orWhere('ms_unit.jenis_unit', 'like', "%{$cari}%")
+                  ->orWhere('ms_unit.jenis_unit_lainnya', 'like', "%{$cari}%")
                   ->orWhere('ms_unit.merek', 'like', "%{$cari}%")
                   ->orWhere('ms_unit.tipe_model', 'like', "%{$cari}%")
-                  ->orWhere('ms_teknisi.nama_teknisi', 'like', "%{$cari}%");
-
-                // Kolom tr_servis dicek dulu supaya tidak error kalau namanya berbeda
-                foreach (['no_tiket', 'no_invoice', 'keluhan'] as $kolom) {
-                    if (Schema::hasColumn('tr_servis', $kolom)) {
-                        $q->orWhere("tr_servis.$kolom", 'like', "%{$cari}%");
-                    }
-                }
+                  ->orWhere('ms_teknisi.nama_teknisi', 'like', "%{$cari}%")
+                  ->orWhere('tr_servis.no_tiket', 'like', "%{$cari}%")
+                  ->orWhere('tr_servis.no_invoice', 'like', "%{$cari}%")
+                  ->orWhere('tr_servis_unit.keluhan', 'like', "%{$cari}%");
             });
         }
 
@@ -212,7 +221,7 @@ class ReportController extends Controller
 
     /**
      * Ambil data closing/pembayaran (total bayar, status bayar, masa garansi, tgl closing)
-     * dari kolom tr_servis. Beberapa kemungkinan nama kolom dicoba berurutan.
+     * dari kolom hasil query. Beberapa kemungkinan nama kolom dicoba berurutan.
      * Hasilnya disimpan di properti x_* supaya dipakai sama di web, PDF, dan Excel.
      */
     private function tambahDataClosing($item)
@@ -242,11 +251,11 @@ class ReportController extends Controller
             return null;
         };
 
-        $skipGaransi = ['status_garansi'];
+        $skipGaransi = ['status_garansi', 'garansi_brand'];
 
         // Perkiraan selesai (bisa tanggal, bisa jumlah hari)
         $perkiraan = $find(
-            ['perkiraan_selesai', 'estimasi_selesai', 'tanggal_estimasi', 'tgl_perkiraan_selesai'],
+            ['perkiraan_selesai', 'estimasi_selesai', 'tanggal_estimasi', 'tanggal_estimasi_selesai', 'tgl_perkiraan_selesai'],
             [['perkiraan'], ['estimasi'], ['target', 'selesai']],
             ['status']
         );
@@ -274,7 +283,7 @@ class ReportController extends Controller
 
         // Garansi
         $item->x_garansi_hari = $find(
-            ['garansi_hari', 'masa_garansi', 'durasi_garansi', 'lama_garansi'],
+            ['garansi_hari', 'masa_garansi', 'masa_garansi_hari', 'durasi_garansi', 'lama_garansi'],
             [['garansi', 'hari'], ['masa', 'garansi'], ['durasi', 'garansi'], ['lama', 'garansi'], ['garansi']],
             $skipGaransi
         );
@@ -312,9 +321,20 @@ class ReportController extends Controller
             = $this->periodeFilter($request, true);
 
         // Statistik
-        $totalKonsumen   = DB::table('ms_konsumen')->count();
-        $closingBulanIni = DB::table('tr_servis')->where('status', 'Selesai')->whereMonth('created_at', date('m'))->whereYear('created_at', date('Y'))->count();
-        $garansiAktif    = DB::table('ms_unit')->where('status_garansi', 'like', '%Aktif%')->count();
+        $totalKonsumen = DB::table('ms_konsumen')->count();
+
+        $closingBulanIni = DB::table('tr_servis_unit')
+            ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->where('tr_servis_unit.status', 'Selesai')
+            ->whereMonth('tr_servis.created_at', date('m'))
+            ->whereYear('tr_servis.created_at', date('Y'))
+            ->count();
+
+        // Garansi aktif = unit servis yang masa garansi servisnya belum berakhir
+        $garansiAktif = DB::table('tr_servis_unit')
+            ->whereNotNull('garansi_berakhir')
+            ->whereDate('garansi_berakhir', '>=', Carbon::today()->toDateString())
+            ->count();
 
         $antreanPerawatan = 0;
         $followUpTerkirim = 0;
@@ -323,7 +343,10 @@ class ReportController extends Controller
             $followUpTerkirim = DB::table('tr_follow_up')->where('status', '!=', 'Belum Dihubungi')->count();
         } catch (\Exception $e) {}
 
-        $totalUnitTahunIni = DB::table('tr_servis')->whereYear('created_at', date('Y'))->count();
+        $totalUnitTahunIni = DB::table('tr_servis_unit')
+            ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->whereYear('tr_servis.created_at', date('Y'))
+            ->count();
 
         // Diagnosa: buka /report?debug=1 untuk melihat nama kolom yang tersedia
         if ($request->has('debug')) {

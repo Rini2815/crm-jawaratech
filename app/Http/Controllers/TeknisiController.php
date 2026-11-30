@@ -13,14 +13,16 @@ class TeknisiController extends Controller
     {
         $teknisi = Teknisi::orderBy('nama_teknisi')->get();
 
-        // Jumlah servis per teknisi: total dan yang masih berjalan (belum Selesai)
+        // Jumlah tiket per teknisi: total dan yang masih berjalan (ada unit berstatus Pending)
         $statistik = DB::table('tr_servis')
+            ->leftJoin('tr_servis_unit', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->whereNotNull('tr_servis.id_teknisi')
             ->select(
-                'id_teknisi',
-                DB::raw('COUNT(*) as total'),
-                DB::raw("SUM(CASE WHEN status != 'Selesai' THEN 1 ELSE 0 END) as aktif")
+                'tr_servis.id_teknisi',
+                DB::raw('COUNT(DISTINCT tr_servis.id_servis) as total'),
+                DB::raw("COUNT(DISTINCT CASE WHEN tr_servis_unit.status = 'Pending' THEN tr_servis.id_servis END) as aktif")
             )
-            ->groupBy('id_teknisi')
+            ->groupBy('tr_servis.id_teknisi')
             ->get()
             ->keyBy('id_teknisi');
 
@@ -70,7 +72,7 @@ class TeknisiController extends Controller
     {
         $teknisi = Teknisi::findOrFail($id);
 
-        // Tiket servis merujuk ke teknisi tanpa cascade, jadi tolak jika sudah punya riwayat
+        // Tiket servis merujuk ke teknisi, jadi tolak jika sudah punya riwayat
         if (DB::table('tr_servis')->where('id_teknisi', $teknisi->id_teknisi)->exists()) {
             return redirect()->route('data-teknisi.index')
                 ->with('error', "Teknisi {$teknisi->nama_teknisi} tidak bisa dihapus karena sudah memiliki riwayat servis.");

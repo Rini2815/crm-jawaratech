@@ -65,7 +65,7 @@ class SchedulesController extends Controller
 
         if (!$j) {
             return redirect()->route('schedules.index')
-                ->with('error', 'Unit ini sedang dalam proses servis atau tidak ditemukan, sehingga pengingat tidak dapat dibuat.');
+                ->with('error', 'Unit ini sedang dalam proses servis, tidak ditemukan, atau tidak memiliki interval perawatan sehingga pengingat tidak dapat dibuat.');
         }
 
         $tanggal = $j->jatuh_tempo->toDateString();
@@ -87,7 +87,6 @@ class SchedulesController extends Controller
         } else {
             DB::table('tr_follow_up')->insert([
                 'id_unit'        => $j->id_unit,
-                'id_servis'      => null,
                 'id_pengguna'    => auth()->id(),
                 'kategori'       => 'Pengingat Perawatan',
                 'tanggal_jadwal' => $tanggal,
@@ -102,25 +101,27 @@ class SchedulesController extends Controller
     // ---------------------------------------------------------------------
 
     /**
-     * Hitung jadwal perawatan semua unit (atau satu unit): jatuh tempo = servis terakhir + interval_bulan
+     * Hitung jadwal perawatan semua unit (atau satu unit): jatuh tempo = servis terakhir + interval_bulan.
+     * Unit dengan interval 0 (misalnya jenis "Lainnya") tidak dipantau.
      */
     private function hitungJadwal(?int $idUnit = null)
     {
         $hariIni    = Carbon::today();
         $akhirBulan = $hariIni->copy()->endOfMonth();
 
-        // Unit yang sedang dalam proses servis tidak perlu diingatkan perawatan
-        $sedangServis = DB::table('tr_servis')
-            ->where('status', '!=', 'Selesai')
+        // Unit yang sedang dalam proses servis (status Pending) tidak perlu diingatkan perawatan
+        $sedangServis = DB::table('tr_servis_unit')
+            ->where('status', 'Pending')
             ->pluck('id_unit')
             ->all();
 
-        // Tanggal closing terakhir per unit
-        $closingTerakhir = DB::table('tr_servis')
-            ->where('status', 'Selesai')
-            ->whereNotNull('tanggal_closing')
-            ->select('id_unit', DB::raw('MAX(tanggal_closing) as terakhir'))
-            ->groupBy('id_unit')
+        // Tanggal closing terakhir per unit (dari riwayat status "Selesai")
+        $closingTerakhir = DB::table('tr_riwayat_status')
+            ->join('tr_servis_unit', 'tr_riwayat_status.id_servis_unit', '=', 'tr_servis_unit.id_servis_unit')
+            ->where('tr_riwayat_status.status_baru', 'Selesai')
+            ->where('tr_servis_unit.status', 'Selesai')
+            ->select('tr_servis_unit.id_unit', DB::raw('MAX(tr_riwayat_status.created_at) as terakhir'))
+            ->groupBy('tr_servis_unit.id_unit')
             ->pluck('terakhir', 'id_unit');
 
         $unit = Unit::with('konsumen')
@@ -128,10 +129,10 @@ class SchedulesController extends Controller
             ->get();
 
         return $unit
-            ->reject(fn ($u) => in_array($u->id_unit, $sedangServis))
+            ->reject(fn ($u) => in_array($u->id_unit, $sedangServis) || (int) $u->interval_bulan < 1)
             ->map(function ($u) use ($closingTerakhir, $hariIni, $akhirBulan) {
                 $dariClosing = isset($closingTerakhir[$u->id_unit]);
-                $dasar       = Carbon::parse($dariClosing ? $closingTerakhir[$u->id_unit] : $u->tanggal_masuk)->startOfDay();
+                $dasar       = Carbon::parse($dariClosing ? $closingTerakhir[$u->id_unit] : ($u->created_at ?? now()))->startOfDay();
 
                 $interval   = max(1, (int) $u->interval_bulan);
                 $jatuhTempo = $dasar->copy()->addMonthsNoOverflow($interval)->startOfDay();
@@ -150,9 +151,9 @@ class SchedulesController extends Controller
                     'id_unit'            => $u->id_unit,
                     'nama_pelanggan'     => $u->konsumen->nama ?? '-',
                     'no_hp'              => $u->konsumen->no_whatsapp ?? '',
-                    'jenis_unit'         => $u->jenis_unit,
+                    'jenis_unit'         => $u->nama_jenis,
                     'kelompok'           => $kelompok,
-                    'nama_perangkat'     => trim($u->jenis_unit . ' ' . $u->merek) . ($u->tipe_model ? ' (' . $u->tipe_model . ')' : ''),
+                    'nama_perangkat'     => trim($u->nama_jenis . ' ' . $u->merek) . ($u->tipe_model ? ' (' . $u->tipe_model . ')' : ''),
                     'interval_label'     => $interval % 12 === 0 ? ($interval / 12) . ' Tahun' : $interval . ' Bulan',
                     'terakhir'           => $dasar,
                     'dari_closing'       => $dariClosing,

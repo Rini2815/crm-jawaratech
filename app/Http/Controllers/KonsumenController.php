@@ -16,7 +16,12 @@ class KonsumenController extends Controller
 
         $totalKonsumen = $konsumen->count();
         $totalUnit     = Unit::count();
-        $unitGaransi   = Unit::where('status_garansi', 'Aktif')->count();
+
+        // Unit bergaransi = garansi brand terisi
+        $unitGaransi = Unit::whereNotNull('garansi_brand')
+            ->where('garansi_brand', '!=', '')
+            ->where('garansi_brand', '!=', 'Tidak Bergaransi')
+            ->count();
 
         return view('data-konsumen.index', compact('konsumen', 'totalKonsumen', 'totalUnit', 'unitGaransi'));
     }

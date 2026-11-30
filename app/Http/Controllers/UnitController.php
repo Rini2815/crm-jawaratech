@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class UnitController extends Controller
 {
-    private const JENIS_UNIT = ['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci'];
+    private const JENIS_UNIT = ['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci', 'Lainnya'];
 
     public function index(Request $request)
     {
@@ -21,6 +21,7 @@ class UnitController extends Controller
             $query->where(function ($q) use ($kata) {
                 $q->where('merek', 'like', "%{$kata}%")
                   ->orWhere('jenis_unit', 'like', "%{$kata}%")
+                  ->orWhere('jenis_unit_lainnya', 'like', "%{$kata}%")
                   ->orWhere('tipe_model', 'like', "%{$kata}%")
                   ->orWhereHas('konsumen', function ($k) use ($kata) {
                       $k->where('nama', 'like', "%{$kata}%")
@@ -34,31 +35,41 @@ class UnitController extends Controller
             $query->where('jenis_unit', $request->jenis_unit);
         }
 
-        // Filter status garansi
+        // Filter status garansi: "Aktif" = garansi brand terisi
         if ($request->filled('status_garansi') && in_array($request->status_garansi, ['Aktif', 'Tidak Bergaransi'], true)) {
-            $query->where('status_garansi', $request->status_garansi);
+            if ($request->status_garansi === 'Aktif') {
+                $query->whereNotNull('garansi_brand')
+                      ->where('garansi_brand', '!=', '')
+                      ->where('garansi_brand', '!=', 'Tidak Bergaransi');
+            } else {
+                $query->where(function ($q) {
+                    $q->whereNull('garansi_brand')
+                      ->orWhere('garansi_brand', '')
+                      ->orWhere('garansi_brand', 'Tidak Bergaransi');
+                });
+            }
         }
 
-        // Filter periode berdasarkan tanggal masuk (hari ini, minggu ini, bulan ini, tahun ini)
+        // Filter periode berdasarkan tanggal data unit dibuat (hari ini, minggu ini, bulan ini, tahun ini)
         if ($request->filled('periode')) {
             $sekarang = now();
 
             switch ($request->periode) {
                 case 'hari_ini':
-                    $query->whereDate('tanggal_masuk', $sekarang->toDateString());
+                    $query->whereDate('created_at', $sekarang->toDateString());
                     break;
                 case 'minggu_ini':
-                    $query->whereBetween('tanggal_masuk', [
-                        $sekarang->copy()->startOfWeek()->toDateString(),
-                        $sekarang->copy()->endOfWeek()->toDateString(),
+                    $query->whereBetween('created_at', [
+                        $sekarang->copy()->startOfWeek()->toDateTimeString(),
+                        $sekarang->copy()->endOfWeek()->toDateTimeString(),
                     ]);
                     break;
                 case 'bulan_ini':
-                    $query->whereYear('tanggal_masuk', $sekarang->year)
-                          ->whereMonth('tanggal_masuk', $sekarang->month);
+                    $query->whereYear('created_at', $sekarang->year)
+                          ->whereMonth('created_at', $sekarang->month);
                     break;
                 case 'tahun_ini':
-                    $query->whereYear('tanggal_masuk', $sekarang->year);
+                    $query->whereYear('created_at', $sekarang->year);
                     break;
             }
         }
@@ -70,10 +81,10 @@ class UnitController extends Controller
         }
 
         if ($urut === 'terlama') {
-            $query->orderBy('tanggal_masuk')->orderBy('id_unit');
+            $query->orderBy('created_at')->orderBy('id_unit');
         } else {
             // terbaru (juga dipakai sebagai urutan dasar untuk pilihan abjad)
-            $query->orderByDesc('tanggal_masuk')->orderByDesc('id_unit');
+            $query->orderByDesc('created_at')->orderByDesc('id_unit');
         }
 
         $unit = $query->get();
@@ -115,14 +126,17 @@ class UnitController extends Controller
             'konsumen_id' => 'required|exists:ms_konsumen,id_konsumen',
         ], $this->aturan()), $this->pesan());
 
+        $lainnya = $request->jenis_unit === 'Lainnya';
+
         Unit::create([
-            'id_konsumen'    => $request->konsumen_id,
-            'jenis_unit'     => $request->jenis_unit,
-            'merek'          => $request->merek,
-            'tipe_model'     => $request->tipe,
-            'tanggal_masuk'  => $request->tgl_masuk,
-            'interval_bulan' => $request->interval_bulan,
-            'status_garansi' => $request->status_garansi,
+            'id_konsumen'        => $request->konsumen_id,
+            'jenis_unit'         => $request->jenis_unit,
+            'jenis_unit_lainnya' => $lainnya ? trim((string) $request->jenis_unit_lainnya) : null,
+            'merek'              => $request->merek,
+            'tipe_model'         => $request->tipe,
+            // Jenis "Lainnya" tidak punya jadwal perawatan berkala (interval 0)
+            'interval_bulan'     => $lainnya ? 0 : (int) $request->interval_bulan,
+            'garansi_brand'      => $this->nilaiGaransi($request, null),
         ]);
 
         return redirect()->route('service-jobs.index')->with('success', 'Data unit servis berhasil ditambahkan.');
@@ -141,14 +155,16 @@ class UnitController extends Controller
 
         $request->validate($this->aturan(), $this->pesan());
 
+        $lainnya = $request->jenis_unit === 'Lainnya';
+
         // Pemilik unit tidak diubah (di form hanya tampil read-only)
         $unit->update([
-            'jenis_unit'     => $request->jenis_unit,
-            'merek'          => $request->merek,
-            'tipe_model'     => $request->tipe,
-            'tanggal_masuk'  => $request->tgl_masuk,
-            'interval_bulan' => $request->interval_bulan,
-            'status_garansi' => $request->status_garansi,
+            'jenis_unit'         => $request->jenis_unit,
+            'jenis_unit_lainnya' => $lainnya ? trim((string) $request->jenis_unit_lainnya) : null,
+            'merek'              => $request->merek,
+            'tipe_model'         => $request->tipe,
+            'interval_bulan'     => $lainnya ? 0 : (int) $request->interval_bulan,
+            'garansi_brand'      => $this->nilaiGaransi($request, $unit),
         ]);
 
         return redirect()->route('service-jobs.index')->with('success', 'Data unit servis berhasil diperbarui.');
@@ -158,8 +174,8 @@ class UnitController extends Controller
     {
         $unit = Unit::findOrFail($id);
 
-        // tr_servis & tr_follow_up mengacu ke ms_unit tanpa cascade
-        $adaServis   = DB::table('tr_servis')->where('id_unit', $unit->id_unit)->exists();
+        // tr_servis_unit & tr_follow_up mengacu ke ms_unit
+        $adaServis   = DB::table('tr_servis_unit')->where('id_unit', $unit->id_unit)->exists();
         $adaFollowUp = DB::table('tr_follow_up')->where('id_unit', $unit->id_unit)->exists();
 
         if ($adaServis || $adaFollowUp) {
@@ -172,37 +188,58 @@ class UnitController extends Controller
         return redirect()->route('service-jobs.index')->with('success', 'Data unit servis berhasil dihapus.');
     }
 
+    /**
+     * Nilai kolom garansi_brand. Form lama mengirim "Aktif" / "Tidak Bergaransi" lewat status_garansi;
+     * form baru boleh mengirim teks bebas lewat garansi_brand. Kalau "Aktif" dikirim dan unit sudah
+     * punya isi garansi brand, isi lama dipertahankan (tidak tertimpa kata "Aktif").
+     */
+    private function nilaiGaransi(Request $request, ?Unit $unit): ?string
+    {
+        $nilai = trim((string) $request->input('garansi_brand', $request->input('status_garansi', '')));
+
+        if ($nilai === 'Aktif' && $unit) {
+            $lama = trim((string) $unit->garansi_brand);
+
+            if ($lama !== '' && strcasecmp($lama, 'Tidak Bergaransi') !== 0) {
+                return $lama;
+            }
+        }
+
+        return $nilai !== '' ? $nilai : null;
+    }
+
     private function aturan(): array
     {
         return [
-            'jenis_unit'     => 'required|in:AC,Dispenser,Water Heater,Mesin Cuci',
-            'merek'          => 'required|string|max:20',
-            'tipe'           => 'required|string|max:45',
-            'tgl_masuk'      => 'required|date',
-            'interval_bulan' => 'required|integer|min:1|max:60',
-            'status_garansi' => 'required|in:Aktif,Tidak Bergaransi',
+            'jenis_unit'         => 'required|in:' . implode(',', self::JENIS_UNIT),
+            'jenis_unit_lainnya' => 'required_if:jenis_unit,Lainnya|nullable|string|max:45',
+            'merek'              => 'nullable|string|max:45',
+            'tipe'               => 'nullable|string|max:45',
+            'tgl_masuk'          => 'nullable|date',
+            'interval_bulan'     => 'required_unless:jenis_unit,Lainnya|nullable|integer|min:0|max:60',
+            'status_garansi'     => 'nullable|string|max:45',
+            'garansi_brand'      => 'nullable|string|max:45',
         ];
     }
 
     private function pesan(): array
     {
         return [
-            'konsumen_id.required'    => 'Pemilik unit wajib dipilih.',
-            'konsumen_id.exists'      => 'Konsumen yang dipilih tidak ditemukan.',
-            'jenis_unit.required'     => 'Jenis unit wajib dipilih.',
-            'jenis_unit.in'           => 'Jenis unit tidak valid.',
-            'merek.required'          => 'Merek unit wajib diisi.',
-            'merek.max'               => 'Merek maksimal 20 karakter.',
-            'tipe.required'           => 'Model / tipe wajib diisi.',
-            'tipe.max'                => 'Model / tipe maksimal 45 karakter.',
-            'tgl_masuk.required'      => 'Tanggal wajib diisi.',
-            'tgl_masuk.date'          => 'Format tanggal tidak valid.',
-            'interval_bulan.required' => 'Interval perawatan wajib diisi.',
-            'interval_bulan.integer'  => 'Interval perawatan harus berupa angka bulat.',
-            'interval_bulan.min'      => 'Interval perawatan minimal 1 bulan.',
-            'interval_bulan.max'      => 'Interval perawatan maksimal 60 bulan.',
-            'status_garansi.required' => 'Status garansi wajib dipilih.',
-            'status_garansi.in'       => 'Status garansi tidak valid.',
+            'konsumen_id.required'            => 'Pemilik unit wajib dipilih.',
+            'konsumen_id.exists'              => 'Konsumen yang dipilih tidak ditemukan.',
+            'jenis_unit.required'             => 'Jenis unit wajib dipilih.',
+            'jenis_unit.in'                   => 'Jenis unit tidak valid.',
+            'jenis_unit_lainnya.required_if'  => 'Nama jenis unit wajib diisi jika memilih Lainnya.',
+            'jenis_unit_lainnya.max'          => 'Nama jenis unit maksimal 45 karakter.',
+            'merek.max'                       => 'Merek maksimal 45 karakter.',
+            'tipe.max'                        => 'Model / tipe maksimal 45 karakter.',
+            'tgl_masuk.date'                  => 'Format tanggal tidak valid.',
+            'interval_bulan.required_unless'  => 'Interval perawatan wajib diisi.',
+            'interval_bulan.integer'          => 'Interval perawatan harus berupa angka bulat.',
+            'interval_bulan.min'              => 'Interval perawatan tidak boleh negatif.',
+            'interval_bulan.max'              => 'Interval perawatan maksimal 60 bulan.',
+            'status_garansi.max'              => 'Garansi brand maksimal 45 karakter.',
+            'garansi_brand.max'               => 'Garansi brand maksimal 45 karakter.',
         ];
     }
 }

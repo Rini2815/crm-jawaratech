@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\FollowUp;
-use App\Models\Servis;
+use App\Models\ServisUnit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class FollowUpController extends Controller
 {
     public function index(Request $request)
     {
-        // Pastikan setiap tiket yang sudah closing punya agenda Happy Call (H+3)
+        // Pastikan setiap unit yang sudah closing punya agenda Happy Call (H+3)
         $this->sinkronHappyCall();
 
         // Pilihan urutan: terbaru (default), terlama, abjad (A-Z), abjad_desc (Z-A)
@@ -21,7 +22,7 @@ class FollowUpController extends Controller
             $urut = 'terbaru';
         }
 
-        $query = FollowUp::with(['unit.konsumen', 'servis'])
+        $query = FollowUp::with(['unit.konsumen'])
             ->where('kategori', 'Happy Call');
 
         if ($urut === 'terlama') {
@@ -33,20 +34,27 @@ class FollowUpController extends Controller
 
         $agenda = $query->get();
 
-        $agenda->each(function ($f) {
+        // Data unit servis + header servis untuk tiap agenda
+        $idServisUnit = $agenda->pluck('id_servis_unit')->filter()->unique()->values()->all();
+        $unitServis   = ServisUnit::with('servis')->whereIn('id_servis_unit', $idServisUnit)->get()->keyBy('id_servis_unit');
+        $tglClosing   = $this->tanggalClosingPerUnit($idServisUnit);
+
+        $agenda->each(function ($f) use ($unitServis, $tglClosing) {
+            $su       = $unitServis->get($f->id_servis_unit);
+            $servis   = $su?->servis;
             $konsumen = $f->unit->konsumen ?? null;
+
+            $f->setRelation('servis', $servis);
 
             $f->nama_konsumen = $konsumen->nama ?? '-';
             $f->no_wa         = $konsumen->no_whatsapp ?? '';
             $f->label_unit    = $this->labelUnit($f->unit);
 
-            // Layanan diambil dari keluhan/permintaan servis, bukan dari catatan
-            // yang berisi kelengkapan saat registrasi.
-            $f->layanan = \Illuminate\Support\Str::limit($f->servis->keluhan ?? $f->servis->catatan ?? '-', 60);
+            // Layanan diambil dari keluhan unit, bukan dari catatan.
+            $f->layanan = Str::limit($su?->keluhan ?? $servis?->catatan ?? '-', 60);
 
-            $tglServis = $f->servis
-                ? Carbon::parse($f->servis->tanggal_closing ?? $f->servis->tanggal_masuk)->translatedFormat('j F Y')
-                : null;
+            $tglRaw    = $tglClosing[$f->id_servis_unit] ?? $servis?->tanggal_masuk;
+            $tglServis = $tglRaw ? Carbon::parse($tglRaw)->translatedFormat('j F Y') : null;
 
             $f->draft_wa = "Halo Bapak/Ibu {$f->nama_konsumen}, kami dari Jawaratech ingin mengonfirmasi hasil servis {$f->label_unit} Anda"
                 . ($tglServis ? " pada tanggal {$tglServis}" : '')
@@ -128,32 +136,55 @@ class FollowUpController extends Controller
     // ---------------------------------------------------------------------
 
     /**
-     * Buat agenda Happy Call (H+3 setelah closing) untuk tiket Selesai yang belum punya agenda.
-     * Aman dijalankan berulang: tiket yang sudah punya agenda dilewati.
+     * Tanggal closing per unit servis, diambil dari riwayat status "Selesai" terakhir.
+     */
+    private function tanggalClosingPerUnit(array $idServisUnit): array
+    {
+        if (empty($idServisUnit)) {
+            return [];
+        }
+
+        return DB::table('tr_riwayat_status')
+            ->whereIn('id_servis_unit', $idServisUnit)
+            ->where('status_baru', 'Selesai')
+            ->select('id_servis_unit', DB::raw('MAX(created_at) as terakhir'))
+            ->groupBy('id_servis_unit')
+            ->pluck('terakhir', 'id_servis_unit')
+            ->all();
+    }
+
+    /**
+     * Buat agenda Happy Call (H+3 setelah closing) untuk unit Selesai yang belum punya agenda.
+     * Aman dijalankan berulang: unit yang sudah punya agenda dilewati.
      */
     private function sinkronHappyCall(): void
     {
-        $belum = Servis::where('status', 'Selesai')
-            ->whereNotNull('tanggal_closing')
-            ->whereNotIn('id_servis', function ($q) {
-                $q->select('id_servis')
+        $belum = ServisUnit::where('status', 'Selesai')
+            ->whereNotIn('id_servis_unit', function ($q) {
+                $q->select('id_servis_unit')
                   ->from('tr_follow_up')
                   ->where('kategori', 'Happy Call')
-                  ->whereNotNull('id_servis');
+                  ->whereNotNull('id_servis_unit');
             })
-            ->get(['id_servis', 'id_unit', 'tanggal_closing']);
+            ->get(['id_servis_unit', 'id_unit', 'updated_at']);
 
         if ($belum->isEmpty()) {
             return;
         }
 
-        $baris = $belum->map(fn ($s) => [
-            'id_unit'        => $s->id_unit,
-            'id_servis'      => $s->id_servis,
-            'kategori'       => 'Happy Call',
-            'tanggal_jadwal' => Carbon::parse($s->tanggal_closing)->addDays(3)->toDateString(),
-            'status'         => 'Belum Dihubungi',
-        ])->all();
+        $tglClosing = $this->tanggalClosingPerUnit($belum->pluck('id_servis_unit')->all());
+
+        $baris = $belum->map(function ($su) use ($tglClosing) {
+            $tgl = Carbon::parse($tglClosing[$su->id_servis_unit] ?? $su->updated_at ?? now());
+
+            return [
+                'id_unit'        => $su->id_unit,
+                'id_servis_unit' => $su->id_servis_unit,
+                'kategori'       => 'Happy Call',
+                'tanggal_jadwal' => $tgl->copy()->addDays(3)->toDateString(),
+                'status'         => 'Belum Dihubungi',
+            ];
+        })->all();
 
         DB::table('tr_follow_up')->insert($baris);
     }
@@ -164,6 +195,6 @@ class FollowUpController extends Controller
             return '-';
         }
 
-        return trim($u->jenis_unit . ' ' . $u->merek) . ($u->tipe_model ? ' (' . $u->tipe_model . ')' : '');
+        return trim($u->nama_jenis . ' ' . $u->merek) . ($u->tipe_model ? ' (' . $u->tipe_model . ')' : '');
     }
 }

@@ -173,18 +173,21 @@ body, html {
 
                     <div class="card-body p-4">
                         <div class="row">
-                            <!-- Input Nama -->
+                            <!-- Input Username -->
                             <div class="col-md-12 mb-4">
-                                <label class="form-label-solid">Nama Lengkap Staf <span class="text-danger">*</span></label>
+                                <label class="form-label-solid">Username <span class="text-danger">*</span></label>
                                 <div class="input-group shadow-sm">
                                     <span class="input-group-text input-group-text-solid"><i class="fas fa-user"></i></span>
-                                    <input type="text" name="name" value="{{ old('name', $user->name) }}"
-                                           class="form-control form-control-solid @error('name') is-invalid @enderror"
-                                           placeholder="Masukkan nama lengkap" required>
+                                    <input type="text" name="username" value="{{ old('username', $user->username) }}"
+                                           class="form-control form-control-solid @error('username') is-invalid @enderror"
+                                           placeholder="Masukkan username" autocomplete="username" required>
                                 </div>
-                                @error('name')
+                                @error('username')
                                     <div class="text-danger mt-1 small fw-bold">{{ $message }}</div>
                                 @enderror
+                                <div class="form-text mt-2" style="font-size: 0.8rem; color: #64748b;">
+                                    <i class="fas fa-info-circle text-primary me-1"></i> Username dan email sama-sama bisa dipakai untuk login. Hanya huruf, angka, - dan _ (tanpa spasi).
+                                </div>
                             </div>
 
                             <!-- Input Email -->
@@ -253,7 +256,7 @@ body, html {
                             <span class="input-group-text input-group-text-solid"><i class="fas fa-unlock"></i></span>
                             <input type="password" name="current_password" class="form-control form-control-solid border-start-0" required placeholder="Masukkan sandi Anda saat ini">
                         </div>
-                        @error('current_password')
+                        @error('current_password', 'updatePassword')
                             <div class="text-danger mt-1 small fw-bold">{{ $message }}</div>
                         @enderror
                     </div>
@@ -264,7 +267,7 @@ body, html {
                             <span class="input-group-text input-group-text-solid"><i class="fas fa-key"></i></span>
                             <input type="password" name="password" class="form-control form-control-solid border-start-0" required placeholder="Buat sandi baru">
                         </div>
-                        @error('password')
+                        @error('password', 'updatePassword')
                             <div class="text-danger mt-1 small fw-bold">{{ $message }}</div>
                         @enderror
                     </div>
@@ -291,5 +294,16 @@ body, html {
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+
+@if (session('open_pw_modal') || $errors->updatePassword->any())
+<script>
+    // Buka pop-up Ubah Kata Sandi otomatis (dari menu /ubah-password atau saat validasi gagal)
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof $ !== 'undefined' && $.fn && $.fn.modal) {
+            $('#modalUbahPassword').modal('show');
+        }
+    });
+</script>
+@endif
 
 @endsection

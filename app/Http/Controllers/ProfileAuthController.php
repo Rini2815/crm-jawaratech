@@ -118,7 +118,7 @@ class ProfileAuthController extends Controller
             $request->session()->regenerateToken();
 
             return redirect('/login')->withErrors([
-                'email' => 'Akun administrator asli tidak valid. Silakan login ulang.',
+                'login' => 'Akun administrator asli tidak valid. Silakan login ulang.',
             ]);
         }
 

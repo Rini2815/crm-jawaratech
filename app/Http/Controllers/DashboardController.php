@@ -12,27 +12,36 @@ class DashboardController extends Controller
         $bulanIni = now()->month;
         $tahunIni = now()->year;
 
-        // 1. Angka untuk Kartu Statistik
+        // Nama jenis unit: kalau "Lainnya", pakai nama yang diketik manual
+        $namaJenis = "CASE WHEN ms_unit.jenis_unit = 'Lainnya' AND ms_unit.jenis_unit_lainnya IS NOT NULL AND ms_unit.jenis_unit_lainnya <> '' THEN ms_unit.jenis_unit_lainnya ELSE ms_unit.jenis_unit END";
+
+        // Query dasar: unit servis -> header servis -> unit
+        $unitServis = fn () => DB::table('tr_servis_unit')
+            ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->join('ms_unit', 'tr_servis_unit.id_unit', '=', 'ms_unit.id_unit');
+
+        // 1. Angka untuk Kartu Statistik (dihitung per unit)
         $totalKonsumen = DB::table('ms_konsumen')->count();
-        $servisMasuk = DB::table('tr_servis')->count();
-        $servisSelesai = DB::table('tr_servis')->where('status', 'Selesai')->count();
+        $servisMasuk = DB::table('tr_servis_unit')->count();
+        $servisSelesai = DB::table('tr_servis_unit')->where('status', 'Selesai')->count();
         $jadwalPerawatan = DB::table('tr_follow_up')->where('status', 'Belum Dihubungi')->count();
 
-        // 2. Data Tabel Antrean (Relasi: tr_servis -> ms_unit -> ms_konsumen)
-        $antreanTerbaru = DB::table('tr_servis')
-            ->join('ms_unit', 'tr_servis.id_unit', '=', 'ms_unit.id_unit')
-            ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
-            ->select('ms_konsumen.nama', 'ms_unit.jenis_unit', 'tr_servis.status')
-            ->orderBy('tr_servis.created_at', 'desc')
+        // 2. Data Tabel Antrean (tr_servis_unit -> tr_servis -> ms_konsumen, dan -> ms_unit)
+        $antreanTerbaru = DB::table('tr_servis_unit')
+            ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->join('ms_unit', 'tr_servis_unit.id_unit', '=', 'ms_unit.id_unit')
+            ->join('ms_konsumen', 'tr_servis.id_konsumen', '=', 'ms_konsumen.id_konsumen')
+            ->select('ms_konsumen.nama', 'tr_servis_unit.status')
+            ->selectRaw($namaJenis . ' AS jenis_unit')
+            ->orderByDesc('tr_servis_unit.id_servis_unit')
             ->limit(5)
             ->get();
 
         // 3. Data Chart Bar (Kategori Unit Servis yang masuk) -> BULAN INI
-        $dataUnitBulan = DB::table('tr_servis')
-            ->join('ms_unit', 'tr_servis.id_unit', '=', 'ms_unit.id_unit')
-            ->whereMonth('tr_servis.created_at', $bulanIni)
-            ->whereYear('tr_servis.created_at', $tahunIni)
-            ->select('ms_unit.jenis_unit', DB::raw('count(tr_servis.id_servis) as total'))
+        $dataUnitBulan = $unitServis()
+            ->whereMonth('tr_servis.tanggal_masuk', $bulanIni)
+            ->whereYear('tr_servis.tanggal_masuk', $tahunIni)
+            ->select('ms_unit.jenis_unit', DB::raw('count(tr_servis_unit.id_servis_unit) as total'))
             ->groupBy('ms_unit.jenis_unit')
             ->pluck('total', 'jenis_unit')
             ->toArray();
@@ -45,25 +54,27 @@ class DashboardController extends Controller
         ];
 
         // 4. Data Chart Pie (Proporsi Status Servis)
-        $statusSelesai = DB::table('tr_servis')->where('status', 'Selesai')->count();
-        $statusPengecekan = DB::table('tr_servis')->whereIn('status', ['Sedang Dicek', 'Proses Servis'])->count();
-        $statusMenunggu = DB::table('tr_servis')->where('status', 'Menunggu Konfirmasi')->count();
+        //    Status sekarang hanya 'Pending' dan 'Selesai'.
+        //    'Pending' ditampilkan di bagian "Pengecekan", 'Menunggu' selalu 0.
+        $statusSelesai = DB::table('tr_servis_unit')->where('status', 'Selesai')->count();
+        $statusPengecekan = DB::table('tr_servis_unit')->where('status', 'Pending')->count();
+        $statusMenunggu = 0;
 
-        // 5. Data List Pengingat Servis Berkala (Relasi: tr_follow_up -> ms_unit -> ms_konsumen)
+        // 5. Data List Pengingat Servis Berkala (tr_follow_up -> ms_unit -> ms_konsumen)
         $listPengingat = DB::table('tr_follow_up')
             ->join('ms_unit', 'tr_follow_up.id_unit', '=', 'ms_unit.id_unit')
             ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
             ->where('tr_follow_up.status', 'Belum Dihubungi')
-            ->select('ms_konsumen.nama', 'ms_konsumen.no_whatsapp', 'ms_unit.jenis_unit', 'tr_follow_up.kategori')
+            ->select('ms_konsumen.nama', 'ms_konsumen.no_whatsapp', 'tr_follow_up.kategori')
+            ->selectRaw($namaJenis . ' AS jenis_unit')
             ->orderBy('tr_follow_up.tanggal_jadwal', 'asc')
             ->limit(3)
             ->get();
 
         // 6. Persentase Informasi Layanan -> TAHUN INI
-        $dataUnitTahun = DB::table('tr_servis')
-            ->join('ms_unit', 'tr_servis.id_unit', '=', 'ms_unit.id_unit')
-            ->whereYear('tr_servis.created_at', $tahunIni)
-            ->select('ms_unit.jenis_unit', DB::raw('count(tr_servis.id_servis) as total'))
+        $dataUnitTahun = $unitServis()
+            ->whereYear('tr_servis.tanggal_masuk', $tahunIni)
+            ->select('ms_unit.jenis_unit', DB::raw('count(tr_servis_unit.id_servis_unit) as total'))
             ->groupBy('ms_unit.jenis_unit')
             ->pluck('total', 'jenis_unit')
             ->toArray();

@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class UserManagementController extends Controller
 {
@@ -72,8 +73,10 @@ class UserManagementController extends Controller
     public function store(Request $request)
     {
         // 1. Validasi data yang masuk dari form modal
+        //    (username boleh dikosongkan, nanti dibuat otomatis dari email)
         $request->validate([
             'name'        => 'required|string|max:45',
+            'username'    => 'nullable|string|max:45|alpha_dash|unique:ms_pengguna,username',
             'email'       => 'required|string|email|max:45|unique:ms_pengguna,email',
             'role'        => 'required|string|exists:ms_role,nama_role',
             'status'      => 'nullable|string',
@@ -87,6 +90,7 @@ class UserManagementController extends Controller
         // 3. Memasukkan data ke dalam database
         User::create([
             'id_role'     => $role->id_role,
+            'username'    => $request->filled('username') ? $request->username : $this->buatUsername($request->email),
             'nama'        => $request->name,
             'email'       => $request->email,
             'no_whatsapp' => $request->no_whatsapp,
@@ -104,6 +108,7 @@ class UserManagementController extends Controller
 
         $request->validate([
             'name'        => 'required|string|max:45',
+            'username'    => 'nullable|string|max:45|alpha_dash|unique:ms_pengguna,username,' . $id . ',id_pengguna',
             'email'       => 'required|string|email|max:45|unique:ms_pengguna,email,' . $id . ',id_pengguna',
             'role'        => 'required|string|exists:ms_role,nama_role',
             'status'      => 'nullable|string',
@@ -116,6 +121,10 @@ class UserManagementController extends Controller
         $user->nama    = $request->name;
         $user->email   = $request->email;
         $user->id_role = $role->id_role;
+
+        if ($request->filled('username')) {
+            $user->username = $request->username;
+        }
 
         if ($request->has('status')) {
             $user->status = $this->normalisasiStatus($request->status);
@@ -185,5 +194,22 @@ class UserManagementController extends Controller
         $status = strtolower(trim($status ?? ''));
 
         return in_array($status, ['nonaktif', 'non aktif', 'tidak aktif', 'inactive']) ? 'Tidak Aktif' : 'Aktif';
+    }
+
+    /**
+     * Buat username otomatis dari bagian depan email (dijamin unik)
+     */
+    private function buatUsername(string $email): string
+    {
+        $dasar = Str::limit(preg_replace('/[^A-Za-z0-9_.-]/', '', Str::before($email, '@')), 40, '');
+        $dasar = $dasar !== '' ? $dasar : 'user';
+        $username = $dasar;
+        $i = 1;
+
+        while (User::where('username', $username)->exists()) {
+            $username = $dasar . $i++;
+        }
+
+        return $username;
     }
 }

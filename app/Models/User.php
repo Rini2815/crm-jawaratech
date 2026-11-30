@@ -10,7 +10,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 
-#[Fillable(['id_role', 'google_id', 'nama', 'email', 'no_whatsapp', 'password', 'status'])]
+#[Fillable(['id_role', 'id_cabang', 'username', 'nama', 'email', 'no_whatsapp', 'password', 'status'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {

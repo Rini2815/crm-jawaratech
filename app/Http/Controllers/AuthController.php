@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Laravel\Socialite\Facades\Socialite;
-use App\Models\User;
 
 class AuthController extends Controller
 {
@@ -18,63 +16,35 @@ class AuthController extends Controller
     }
 
     /**
-     * Memproses data dari form login
+     * Memproses data dari form login (email atau username)
      */
     public function login(Request $request)
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
+        $request->validate([
+            'login'    => ['required', 'string'],
             'password' => ['required'],
+        ], [
+            'login.required'    => 'Email atau username wajib diisi.',
+            'password.required' => 'Password wajib diisi.',
         ]);
 
+        // Kalau formatnya email -> cek kolom email, selain itu -> cek kolom username
+        $field = filter_var($request->login, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+
         // Hanya akun berstatus Aktif yang boleh login
-        if (Auth::attempt(array_merge($credentials, ['status' => 'Aktif']))) {
+        if (Auth::attempt([
+            $field     => $request->login,
+            'password' => $request->password,
+            'status'   => 'Aktif',
+        ], $request->boolean('remember'))) {
             $request->session()->regenerate();
 
             return redirect()->intended('dashboard');
         }
 
         return back()->withErrors([
-            'email' => 'Email atau password yang Anda masukkan salah, atau akun tidak aktif.',
-        ])->onlyInput('email');
-    }
-
-    /**
-     * Mengarahkan user ke halaman login Google
-     */
-    public function redirectToGoogle()
-    {
-        return Socialite::driver('google')->redirect();
-    }
-
-    /**
-     * Menangani callback/respon setelah user login via Google
-     */
-    public function handleGoogleCallback()
-    {
-        try {
-            $googleUser = Socialite::driver('google')->user();
-            $user = User::where('email', $googleUser->getEmail())->first();
-
-            // Akun harus sudah dibuat Superadmin dan berstatus Aktif
-            if (!$user || $user->status !== 'Aktif') {
-                return redirect('/login')->withErrors([
-                    'email' => 'Akun Google ini belum terdaftar atau tidak aktif. Hubungi Superadmin.',
-                ]);
-            }
-
-            if (empty($user->google_id)) {
-                $user->google_id = $googleUser->getId();
-                $user->save();
-            }
-
-            Auth::login($user);
-
-            return redirect()->route('dashboard');
-
-        } catch (\Exception $e) {
-            return redirect('/login')->withErrors(['email' => 'Gagal login dengan Google. Silakan coba lagi.']);
-        }
+            'login' => 'Email/username atau password yang Anda masukkan salah, atau akun tidak aktif.',
+        ])->onlyInput('login');
     }
 
     /**

@@ -27,13 +27,9 @@ Route::get('/', function () {
 
 // 2. KELOMPOK GUEST: Rute yang HANYA bisa diakses jika BELUM login
 Route::middleware('guest')->group(function () {
-    // Fitur Login Biasa
+    // Fitur Login Biasa (email atau username)
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
-
-    // Fitur Login dengan Google
-    Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('login.google');
-    Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback']);
 
     // Fitur Lupa Password
     Route::get('/forgot-password', [ForgotPasswordController::class, 'showForgotForm'])->name('password.request');

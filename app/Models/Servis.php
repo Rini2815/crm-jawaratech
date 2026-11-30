@@ -4,32 +4,36 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Header servis: satu baris per transaksi (konsumen + tanggal + pembayaran).
+ * Unit yang diservis ada di tabel tr_servis_unit (bisa banyak).
+ */
 class Servis extends Model
 {
     protected $table = 'tr_servis';
     protected $primaryKey = 'id_servis';
 
     protected $fillable = [
-        'id_unit', 'id_teknisi', 'no_tiket', 'tanggal_masuk',
-        'tanggal_estimasi_selesai', 'keluhan', 'kelengkapan', 'status',
-        'no_invoice', 'tanggal_closing', 'biaya_jasa', 'jumlah_dp',
-        'biaya_sparepart', 'diskon', 'total_bayar', 'masa_garansi_hari',
-        'garansi_berakhir', 'status_pembayaran', 'tanggal_dp',
-        'tanggal_pelunasan', 'jumlah_pelunasan', 'metode_pembayaran', 'catatan',
+        'id_cabang', 'id_konsumen', 'id_teknisi', 'no_tiket', 'no_invoice',
+        'tanggal_masuk', 'diskon', 'total_bayar', 'status_pembayaran',
+        'metode_pembayaran', 'cabang_lainnya', 'jumlah_dp', 'tanggal_dp',
+        'jumlah_pelunasan', 'tanggal_pelunasan', 'catatan',
     ];
 
     protected $casts = [
-        'tanggal_masuk'            => 'date',
-        'tanggal_estimasi_selesai' => 'date',
-        'tanggal_closing'          => 'date',
-        'garansi_berakhir'         => 'date',
-        'tanggal_dp'               => 'date',
-        'tanggal_pelunasan'        => 'date',
+        'tanggal_masuk'     => 'date',
+        'tanggal_dp'        => 'date',
+        'tanggal_pelunasan' => 'date',
     ];
 
-    public function unit()
+    public function cabang()
     {
-        return $this->belongsTo(Unit::class, 'id_unit', 'id_unit');
+        return $this->belongsTo(Cabang::class, 'id_cabang', 'id_cabang');
+    }
+
+    public function konsumen()
+    {
+        return $this->belongsTo(Konsumen::class, 'id_konsumen', 'id_konsumen');
     }
 
     public function teknisi()
@@ -37,21 +41,28 @@ class Servis extends Model
         return $this->belongsTo(Teknisi::class, 'id_teknisi', 'id_teknisi');
     }
 
-    // Contoh hasil: "AC Daikin (Inverter 1 PK)"
-    public function getLabelUnitAttribute(): string
+    // Semua unit dalam satu servis
+    public function units()
     {
-        $u = $this->unit;
-        if (!$u) {
-            return '-';
-        }
-
-        return trim($u->jenis_unit . ' ' . $u->merek . ($u->tipe_model ? ' (' . $u->tipe_model . ')' : ''));
+        return $this->hasMany(ServisUnit::class, 'id_servis', 'id_servis');
     }
 
-    // Contoh hasil: "30 Hari" atau "Tanpa Garansi"
-    public function getLabelGaransiAttribute(): string
+    // Contoh hasil: "AC Daikin (Inverter 1 PK), Kulkas Sharp"
+    public function getLabelUnitAttribute(): string
     {
-        return $this->masa_garansi_hari > 0 ? $this->masa_garansi_hari . ' Hari' : 'Tanpa Garansi';
+        return $this->units->map(fn ($u) => $u->label_unit)->filter()->implode(', ') ?: '-';
+    }
+
+    // Nama cabang: kalau "Lainnya", pakai nama yang diketik manual
+    public function getLabelCabangAttribute(): string
+    {
+        $nama = $this->cabang?->nama_cabang;
+
+        if ($nama === 'Lainnya' && $this->cabang_lainnya) {
+            return $this->cabang_lainnya;
+        }
+
+        return $nama ?? '-';
     }
 
     // Sisa yang masih harus dibayar konsumen

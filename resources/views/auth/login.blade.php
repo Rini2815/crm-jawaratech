@@ -163,7 +163,7 @@
             border-bottom-color: #333333; 
         }
 
-        .input-wrapper i.fa-envelope, .input-wrapper i.fa-lock {
+        .input-wrapper i.fa-envelope, .input-wrapper i.fa-user, .input-wrapper i.fa-lock {
             color: rgba(255, 255, 255, 0.6);
             font-size: 14px;
         }
@@ -260,57 +260,11 @@
             cursor: pointer;
             transition: 0.3s;
             box-shadow: 0 5px 15px rgba(0, 0, 0, 0.6);
-            margin-bottom: 12px;
+            margin-bottom: 15px;
         }
 
         .btn:hover {
             background: #2a2a2a; 
-        }
-
-        /* Tombol Login dengan Google */
-        .btn-google {
-            width: 100%;
-            padding: 11px;
-            background: rgba(255, 255, 255, 0.1); 
-            color: #ffffff;      
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: 0.3s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            text-decoration: none;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-            margin-bottom: 15px;
-        }
-
-        .btn-google:hover {
-            background: rgba(255, 255, 255, 0.2);
-            color: #ffffff;
-        }
-
-        /* Container Bulat Putih di Belakang Ikon Google agar Terlihat Jelas */
-        .google-icon-wrapper {
-            width: 24px;
-            height: 24px;
-            background-color: #ffffff;
-            border-radius: 50%;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-        }
-
-        /* Membuat Ikon Google Berwarna Warni Asli (Biru, Merah, Kuning, Hijau) */
-        .google-icon {
-            font-size: 14px;
-            background: conic-gradient(#ea4335 0deg 90deg, #fbbc05 90deg 180deg, #34a853 180deg 270deg, #4285f4 270deg 360deg);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
         }
 
         /* Branding Jawaratech di bawah form */
@@ -425,10 +379,10 @@
             <form action="{{ route('login') }}" method="POST">
                 @csrf
                 <div class="input-group">
-                    <label>Email</label>
+                    <label>Email / Username</label>
                     <div class="input-wrapper">
-                        <i class="fa-regular fa-envelope"></i>
-                        <input type="email" name="email" value="{{ old('email') }}" required placeholder="contoh@jawaratech.com">
+                        <i class="fa-regular fa-user"></i>
+                        <input type="text" name="login" value="{{ old('login') }}" required autofocus autocomplete="username" placeholder="Email atau username">
                     </div>
                 </div>
                 
@@ -450,14 +404,6 @@
                 </div>
 
                 <button type="submit" class="btn">LOGIN</button>
-                
-                <!-- Tombol Login dengan Google (Dilengkapi Background Putih untuk Ikon) -->
-                <a href="{{ url('/auth/google') }}" class="btn-google">
-                    <div class="google-icon-wrapper">
-                        <i class="fa-brands fa-google google-icon"></i>
-                    </div> 
-                    Login dengan Google
-                </a>
             </form>
 
             <!-- Teks Branding Jawaratech di Bawah Form -->

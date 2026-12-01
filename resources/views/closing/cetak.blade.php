@@ -1,6 +1,16 @@
 @php
-    $lunas     = $s->status_pembayaran === 'Lunas';
-    $konsumen  = $s->unit->konsumen ?? null;
+    $s->loadMissing(['units.unit', 'units.details', 'details', 'konsumen', 'teknisi', 'cabang']);
+
+    // GANTI dengan nomor rekening BRI CV Jawaratech yang sebenarnya
+    $rekeningBri = 'BRI a.n. CV Jawaratech — No. Rek. 0045-01-003448-56-4';
+
+    $lunas       = $s->status_pembayaran === 'Lunas';
+    $konsumen    = $s->konsumen;
+    $tglInvoice  = $s->tanggal_closing ?? $s->created_at;
+    $subtotal    = (int) $s->details->sum('subtotal');
+    $namaJenis   = ['Jasa' => 'Jasa', 'Sparepart' => 'Sparepart', 'Transport' => 'Transport'];
+    $metodeLabel = $s->metode_pembayaran === 'QRIS/Transfer' ? 'TF/QR' : ($s->metode_pembayaran ?? '-');
+    $rp          = fn ($n) => 'Rp ' . number_format((int) $n, 0, ',', '.');
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -58,8 +68,12 @@
         th { padding: 8px 12px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; text-align: left; }
         td { padding: 7px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
         td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        tr.unit-row td { background: #eef2ff; color: var(--biru); font-weight: 800; border-bottom: 1px solid #c7d2fe; }
+        tr.sub-unit td { font-weight: 700; color: #334155; background: #f8fafc; }
+        .tag { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 4px; background: #e0e7ff; color: #3730a3; font-size: 10px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; }
         tr.total td { padding: 10px 12px; border-top: 2px solid var(--navy); border-bottom: 2px solid var(--navy); font-size: 15px; font-weight: 800; }
         tr.sisa td { font-weight: 800; color: var(--merah); }
+        .kosong { color: #94a3b8; font-style: italic; }
 
         /* Status pembayaran */
         .status { display: inline-block; padding: 2px 10px; border-radius: 4px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.4px; }
@@ -81,14 +95,15 @@
             body { background: #fff; }
             .no-print { display: none !important; }
             .nota { width: auto; margin: 0; padding: 4mm 5mm; border: none; }
-            .grid, table, .ttd { page-break-inside: avoid; }
+            .grid, .ttd { page-break-inside: avoid; }
+            tr { page-break-inside: avoid; }
         }
     </style>
 </head>
 <body>
 
 <div class="toolbar no-print">
-    <a href="{{ route('closing.index') }}" class="btn">&larr; Kembali ke Daftar Closing</a>
+    <a href="{{ route('registrasi-servis.index') }}" class="btn">&larr; Kembali ke Registrasi Servis</a>
     <button type="button" class="btn btn-primary" onclick="window.print()">Cetak Nota</button>
     @if(session('success'))
         <span class="info">{{ session('success') }}</span>
@@ -106,7 +121,7 @@
         </div>
     @else
         <div class="stempel belum">BELUM LUNAS
-            <small>Sisa Rp {{ number_format($s->sisa_bayar, 0, ',', '.') }}</small>
+            <small>Sisa {{ $rp($s->sisa_bayar) }}</small>
         </div>
     @endif
 
@@ -129,14 +144,14 @@
                 <h1>INVOICE</h1>
                 <div class="no">{{ $s->no_invoice }}</div>
                 <div class="tgl">
-                    Tanggal: {{ $s->tanggal_closing->translatedFormat('j F Y') }}<br>
+                    Tanggal: {{ $tglInvoice->translatedFormat('j F Y') }}<br>
                     No. Tiket: {{ $s->no_tiket }}
                 </div>
             </div>
         </div>
         <div class="bar"></div>
 
-        {{-- PELANGGAN & UNIT --}}
+        {{-- PELANGGAN & INFO SERVIS --}}
         <div class="grid">
             <div>
                 <div class="label">Pelanggan</div>
@@ -147,47 +162,61 @@
                 </div>
             </div>
             <div>
-                <div class="label">Unit Servis</div>
+                <div class="label">Informasi Servis</div>
                 <div class="box">
-                    <strong>{{ $s->label_unit }}</strong><br>
-                    <span class="sub">Tanggal masuk: {{ $s->tanggal_masuk->translatedFormat('j F Y') }}</span><br>
-                    <span class="sub">Teknisi: {{ $s->teknisi->nama_teknisi ?? '-' }}</span>
+                    <span class="sub">Tanggal service:</span> <strong>{{ $s->tanggal_masuk->translatedFormat('j F Y') }}</strong><br>
+                    <span class="sub">Cabang:</span> <strong>{{ $s->label_cabang }}</strong><br>
+                    <span class="sub">Teknisi:</span> <strong>{{ $s->teknisi->nama_teknisi ?? '-' }}</strong>
                 </div>
             </div>
         </div>
 
-        {{-- KELUHAN & RINCIAN --}}
-        <div class="grid">
-            <div>
-                <div class="label">Keluhan</div>
-                <div class="box">{!! nl2br(e($s->keluhan)) !!}</div>
-            </div>
-            <div>
-                <div class="label">Rincian Tindakan / Sparepart</div>
-                <div class="box">{!! nl2br(e($s->catatan)) !!}</div>
-            </div>
-        </div>
-
-        {{-- RINCIAN BIAYA --}}
+        {{-- RINCIAN BIAYA PER UNIT (keluhan sengaja tidak dicetak) --}}
         <table>
             <thead>
-                <tr><th>Keterangan Biaya</th><th class="num">Jumlah</th></tr>
+                <tr>
+                    <th>Keterangan</th>
+                    <th class="num" style="width: 9%;">Qty</th>
+                    <th class="num" style="width: 20%;">Harga</th>
+                    <th class="num" style="width: 20%;">Jumlah</th>
+                </tr>
             </thead>
             <tbody>
-                <tr><td>Biaya Jasa Servis</td><td class="num">Rp {{ number_format($s->biaya_jasa, 0, ',', '.') }}</td></tr>
-                <tr><td>Biaya Sparepart</td><td class="num">Rp {{ number_format($s->biaya_sparepart, 0, ',', '.') }}</td></tr>
+                @foreach($s->units as $no => $su)
+                    <tr class="unit-row"><td colspan="4">Unit {{ $no + 1 }}: {{ $su->label_unit }}</td></tr>
+
+                    @forelse($namaJenis as $jenis => $label)
+                        @foreach($su->details->where('jenis', $jenis) as $dt)
+                            <tr>
+                                <td><span class="tag">{{ $label }}</span>{{ $dt->uraian }}</td>
+                                <td class="num">{{ $dt->qty }}</td>
+                                <td class="num">{{ $rp($dt->harga_satuan) }}</td>
+                                <td class="num">{{ $rp($dt->subtotal) }}</td>
+                            </tr>
+                        @endforeach
+                    @empty
+                    @endforelse
+
+                    @if($su->details->isEmpty())
+                        <tr><td colspan="4" class="kosong">Belum ada rincian biaya.</td></tr>
+                    @elseif($s->units->count() > 1)
+                        <tr class="sub-unit"><td colspan="3" class="num">Subtotal Unit {{ $no + 1 }}</td><td class="num">{{ $rp($su->details->sum('subtotal')) }}</td></tr>
+                    @endif
+                @endforeach
+
                 @if($s->diskon > 0)
-                    <tr><td>Potongan / Diskon</td><td class="num">- Rp {{ number_format($s->diskon, 0, ',', '.') }}</td></tr>
+                    <tr><td colspan="3" class="num">Subtotal</td><td class="num">{{ $rp($subtotal) }}</td></tr>
+                    <tr><td colspan="3" class="num">Potongan / Diskon</td><td class="num">- {{ $rp($s->diskon) }}</td></tr>
                 @endif
-                <tr class="total"><td>TOTAL BAYAR</td><td class="num">Rp {{ number_format($s->total_bayar, 0, ',', '.') }}</td></tr>
+                <tr class="total"><td colspan="3" class="num">TOTAL BAYAR</td><td class="num">{{ $rp($s->total_bayar) }}</td></tr>
                 @if($s->jumlah_dp > 0)
-                    <tr><td>DP dibayar{{ $s->tanggal_dp ? ' (' . $s->tanggal_dp->translatedFormat('j M Y') . ')' : '' }}</td><td class="num">Rp {{ number_format($s->jumlah_dp, 0, ',', '.') }}</td></tr>
+                    <tr><td colspan="3" class="num">DP dibayar{{ $s->tanggal_dp ? ' (' . $s->tanggal_dp->translatedFormat('j M Y') . ')' : '' }}</td><td class="num">{{ $rp($s->jumlah_dp) }}</td></tr>
                 @endif
                 @if($lunas && $s->tanggal_pelunasan)
-                    <tr><td>Pelunasan ({{ $s->tanggal_pelunasan->translatedFormat('j M Y') }})</td><td class="num">Rp {{ number_format($s->jumlah_pelunasan, 0, ',', '.') }}</td></tr>
+                    <tr><td colspan="3" class="num">Pelunasan ({{ $s->tanggal_pelunasan->translatedFormat('j M Y') }})</td><td class="num">{{ $rp($s->jumlah_pelunasan) }}</td></tr>
                 @endif
                 @if($s->sisa_bayar > 0)
-                    <tr class="sisa"><td>Sisa yang harus dibayar</td><td class="num">Rp {{ number_format($s->sisa_bayar, 0, ',', '.') }}</td></tr>
+                    <tr class="sisa"><td colspan="3" class="num">Sisa yang harus dibayar</td><td class="num">{{ $rp($s->sisa_bayar) }}</td></tr>
                 @endif
             </tbody>
         </table>
@@ -199,18 +228,26 @@
                 <div class="box">
                     Status:
                     <span class="status {{ $s->status_pembayaran === 'Belum Lunas' ? 'Belum' : $s->status_pembayaran }}">{{ strtoupper($s->status_pembayaran) }}</span><br>
-                    Metode: <strong>{{ $s->metode_pembayaran ?? '-' }}</strong>
+                    Metode: <strong>{{ $metodeLabel }}</strong><br>
+                    <span class="sub">Transfer ke: {{ $rekeningBri }}</span>
                 </div>
             </div>
             <div>
                 <div class="label">Garansi Servis</div>
                 <div class="box">
-                    <strong>{{ $s->masa_garansi_hari > 0 ? $s->label_garansi : 'Tanpa Garansi' }}</strong><br>
-                    @if($s->garansi_berakhir)
-                        <span class="sub">Berlaku sampai {{ $s->garansi_berakhir->translatedFormat('j F Y') }}</span>
-                    @else
-                        <span class="sub">-</span>
-                    @endif
+                    @foreach($s->units as $su)
+                        <div>
+                            <span class="sub">{{ $su->label_unit }}:</span>
+                            @if($su->masa_garansi_hari > 0)
+                                <strong>{{ $su->masa_garansi_hari }} Hari</strong>
+                                @if($su->garansi_berakhir)
+                                    <span class="sub">(s.d. {{ $su->garansi_berakhir->translatedFormat('j M Y') }})</span>
+                                @endif
+                            @else
+                                <strong>Tanpa Garansi</strong>
+                            @endif
+                        </div>
+                    @endforeach
                 </div>
             </div>
         </div>

@@ -56,6 +56,45 @@
             }
         }
 
+        /* ===== Latar area konten (menggantikan warna hitam di sekeliling kotak putih) =====
+           Dipasang di #layoutSidenav_content dengan !important supaya tetap menang
+           walaupun ada halaman yang memaksa body/html menjadi hitam.
+           Ubah dua warna gradasi di bawah kalau mau diganti. */
+        #layoutSidenav #layoutSidenav_content {
+            background: linear-gradient(180deg, #eef2f7 0%, #dde5ef 100%) !important;
+            color: #0f172a;
+        }
+
+        /* Isi halaman mengisi ruang yang tersisa, footer selalu menempel di bawah */
+        #layoutSidenav #layoutSidenav_content > main {
+            flex: 1 0 auto;
+            padding-bottom: 1.75rem;
+        }
+
+        /* ===== Footer tipis di bawah konten ===== */
+        .app-footer {
+            flex-shrink: 0;
+            padding: 14px 28px;
+            background: #ffffff;
+            border-top: 1px solid #cbd5e1;
+            box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.05);
+            font-size: 0.78rem;
+            color: #64748b;
+        }
+        .app-footer .brand {
+            font-weight: 700;
+            color: #1e293b;
+        }
+        .app-footer .garis-biru {
+            display: inline-block;
+            width: 4px;
+            height: 14px;
+            border-radius: 2px;
+            background: #2563eb;
+            margin-right: 8px;
+            vertical-align: -2px;
+        }
+
         /* ===== Font Inter ===== */
         body, button, input, select, textarea, .table th, .table td, .badge {
             font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
@@ -242,6 +281,15 @@
                     @yield('content')
                 </div>
             </main>
+
+            <!-- Footer -->
+            <footer class="app-footer d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <span class="garis-biru"></span>
+                    <span class="brand">CRM Jawaratech</span> &mdash; Sistem Administrasi Layanan Servis &amp; Manajemen Data Konsumen
+                </div>
+                <div>&copy; {{ date('Y') }} Jawaratech. Semua hak dilindungi.</div>
+            </footer>
         </div>
     </div>
 

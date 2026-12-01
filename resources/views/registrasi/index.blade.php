@@ -67,11 +67,16 @@ body, html {
 .badge-proses { background-color: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
 .badge-selesai { background-color: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
 
-.super-thick-table th, 
+.super-thick-table th,
 .super-thick-table td {
     border-width: 2px !important;
     border-color: #cbd5e1 !important;
 }
+
+/* Daftar unit di dalam satu tiket */
+.unit-item { padding: 6px 0; border-bottom: 1px dashed #cbd5e1; }
+.unit-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.unit-item:first-child { padding-top: 0; }
 
 /* ===== Modal konfirmasi hapus (gaya sama dengan modal logout) ===== */
 .hapus-overlay {
@@ -169,7 +174,7 @@ body, html {
         <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div>
                 <h1 class="h3 mb-1 text-white fw-bold d-flex align-items-center gap-2">
-                    <i class="fas fa-file-alt text-info"></i> Registrasi Servis 
+                    <i class="fas fa-file-alt text-info"></i> Registrasi Servis
                 </h1>
                 <p class="text-light opacity-75 mb-0" style="font-weight: 400; font-size: 0.95rem;">
                     Halaman Tiket Registrasi Servis Berjalan CRM Jawaratech
@@ -193,22 +198,6 @@ body, html {
         </div>
     @endif
 
-    @if ($errors->any())
-        <div class="alert alert-danger alert-dismissible fade show mb-4 border-0 shadow-sm rounded-3" role="alert" style="background-color: #fee2e2; color: #991b1b;">
-            <i class="fas fa-exclamation-triangle mr-2"></i> <strong>Gagal Menyimpan!</strong> Periksa kembali form input Anda:
-            <ul class="mb-0 mt-1">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-        </div>
-    @endif
-
-    <!-- ================================================================= -->
-    <!-- REGISTRASI SERVIS                                                 -->
-    <!-- ================================================================= -->
-
     <!-- KARTU STATISTIK REGISTRASI -->
     <div class="row mb-4">
         <div class="col-md-4">
@@ -228,7 +217,7 @@ body, html {
             <div class="card stat-card yellow h-100 p-3 border-0" style="border-left: 4px solid #f59e0b !important; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <p class="text-muted text-uppercase mb-1" style="font-size: 0.75rem; font-weight: 600; letter-spacing: 0.5px;">Sedang Proses / Dicek</p>
+                        <p class="text-muted text-uppercase mb-1" style="font-size: 0.75rem; font-weight: 600; letter-spacing: 0.5px;">Unit Pending</p>
                         <h4 class="mb-0 fw-bold text-dark">{{ $tiketProses }} <span style="font-size: 0.9rem; font-weight: 500; color: #64748b;">Unit</span></h4>
                     </div>
                     <div class="bg-warning bg-opacity-10 rounded p-2 text-warning" style="background-color: #fef3c7; color: #d97706;">
@@ -241,7 +230,7 @@ body, html {
             <div class="card stat-card green h-100 p-3 border-0" style="border-left: 4px solid #10b981 !important; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <p class="text-muted text-uppercase mb-1" style="font-size: 0.75rem; font-weight: 600; letter-spacing: 0.5px;">Servis Selesai</p>
+                        <p class="text-muted text-uppercase mb-1" style="font-size: 0.75rem; font-weight: 600; letter-spacing: 0.5px;">Unit Selesai</p>
                         <h4 class="mb-0 fw-bold text-dark">{{ $tiketSelesai }} <span style="font-size: 0.9rem; font-weight: 500; color: #64748b;">Unit</span></h4>
                     </div>
                     <div class="bg-success bg-opacity-10 rounded p-2 text-success" style="background-color: #dcfce3; color: #15803d;">
@@ -256,7 +245,7 @@ body, html {
         <div class="card-header bg-white border-bottom pt-4 px-4 pb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="m-0 text-dark fw-bold">Daftar Servis Berjalan (Active Tickets)</h5>
-                <small class="text-muted">Pantau status pengerjaan, teknisi bertugas, dan unit pelanggan</small>
+                <small class="text-muted">Pantau status pengerjaan, teknisi bertugas, unit pelanggan, dan pembayaran</small>
             </div>
             <button type="button" class="btn btn-primary px-3 py-2 fw-semibold rounded-pill shadow-sm text-sm" data-toggle="modal" data-target="#modalTambahRegistrasi">
                 <i class="fas fa-file-signature mr-1"></i> Tambah Registrasi Baru
@@ -289,7 +278,7 @@ body, html {
                 <div class="col-md-3 col-sm-6 mb-2 mb-md-0">
                     <select name="status" class="form-control crm-form-control">
                         <option value="">-- Semua Status --</option>
-                        @foreach(['Sedang Dicek', 'Proses Servis', 'Selesai'] as $st)
+                        @foreach(['Pending', 'Selesai'] as $st)
                             <option value="{{ $st }}" {{ request('status') === $st ? 'selected' : '' }}>{{ $st }}</option>
                         @endforeach
                     </select>
@@ -313,55 +302,80 @@ body, html {
                 <table class="table table-hover table-bordered align-middle mb-0 super-thick-table">
                     <thead class="crm-table-header text-uppercase text-center fs-7">
                         <tr>
-                            <th class="py-3 text-white text-center" style="width: 4%;">NO</th>
-                            <th class="py-3 text-white text-center" style="width: 11%;">NO TIKET / SPK</th>
-                            <th class="py-3 text-white text-center" style="width: 13%;">PELANGGAN</th>
-                            <th class="py-3 text-white text-center" style="width: 9%;">TGL MASUK</th>
-                            <th class="py-3 text-white text-center" style="width: 10%;">PERKIRAAN SELESAI</th>
-                            <th class="py-3 text-white text-center" style="width: 14%;">UNIT & MEREK</th>
-                            <th class="py-3 text-white text-center" style="width: 14%;">KELUHAN</th>
+                            <th class="py-3 text-white text-center" style="width: 3%;">NO</th>
+                            <th class="py-3 text-white text-center" style="width: 10%;">NO TIKET / SPK</th>
+                            <th class="py-3 text-white text-center" style="width: 14%;">PELANGGAN</th>
+                            <th class="py-3 text-white text-center" style="width: 8%;">TGL MASUK</th>
+                            <th class="py-3 text-white text-center" style="width: 25%;">UNIT, KELUHAN &amp; STATUS UNIT</th>
                             <th class="py-3 text-white text-center" style="width: 9%;">TEKNISI</th>
-                            <th class="py-3 text-white text-center" style="width: 10%;">STATUS SERVIS</th>
-                            <th class="py-3 text-white text-center" style="width: 6%;">AKSI</th>
+                            <th class="py-3 text-white text-center" style="width: 10%;">GRAND TOTAL</th>
+                            <th class="py-3 text-white text-center" style="width: 9%;">PEMBAYARAN</th>
+                            <th class="py-3 text-white text-center" style="width: 7%;">STATUS</th>
+                            <th class="py-3 text-white text-center" style="width: 8%;">AKSI</th>
                         </tr>
                     </thead>
                     <tbody style="font-weight: 500;">
                         @forelse($tiket as $t)
                         <tr>
                             <td class="px-3 py-3 text-secondary text-center">{{ $loop->iteration }}</td>
-                            <td class="py-3 text-center text-primary fw-bold" style="font-weight: 700;">{{ $t->no_tiket }}</td>
+                            <td class="py-3 text-center text-primary fw-bold" style="font-weight: 700;">
+                                {{ $t->no_tiket }}
+                                @if($t->no_invoice)
+                                    <div class="small text-muted" style="font-weight: 500;">{{ $t->no_invoice }}</div>
+                                @endif
+                            </td>
                             <td class="py-3">
-                                <div class="text-dark" style="font-weight: 600;">{{ $t->unit->konsumen->nama ?? '-' }}</div>
-                                <small class="text-muted">{{ $t->unit->konsumen->no_whatsapp ?? '-' }}</small>
+                                <div class="text-dark" style="font-weight: 600;">{{ $t->konsumen->nama ?? '-' }}</div>
+                                <small class="text-muted d-block">{{ $t->konsumen->no_whatsapp ?? '-' }}</small>
+                                <small class="text-muted d-block"><i class="fas fa-map-marker-alt mr-1"></i>{{ $t->label_cabang }}</small>
                             </td>
                             <td class="py-3 text-center text-dark small">
-                                {{ $t->tanggal_masuk ? \Carbon\Carbon::parse($t->tanggal_masuk)->format('d/m/Y') : '-' }}
+                                {{ $t->tanggal_masuk ? $t->tanggal_masuk->format('d-m-Y') : '-' }}
                             </td>
-                            <td class="py-3 text-center text-dark small">
-                                {{ $t->tanggal_estimasi_selesai ? \Carbon\Carbon::parse($t->tanggal_estimasi_selesai)->format('d/m/Y') : '-' }}
+                            <td class="py-3">
+                                @foreach($t->units as $su)
+                                    <div class="unit-item">
+                                        <div class="d-flex justify-content-between align-items-start" style="gap: 8px;">
+                                            <strong class="text-dark">{{ $su->label_unit }}</strong>
+                                            <span class="badge crm-badge {{ $su->status === 'Selesai' ? 'badge-selesai' : 'badge-dicek' }}">{{ $su->status }}</span>
+                                        </div>
+                                        <div class="small text-secondary">{{ \Illuminate\Support\Str::limit($su->keluhan, 80) }}</div>
+                                        @if($su->tanggal_estimasi_selesai)
+                                            <div class="small text-muted"><i class="far fa-calendar-check mr-1"></i>Perkiraan selesai {{ $su->tanggal_estimasi_selesai->format('d-m-Y') }}</div>
+                                        @endif
+                                    </div>
+                                @endforeach
                             </td>
-                            <td class="py-3 text-secondary">{{ $t->label_unit }}</td>
-                            <td class="py-3 text-secondary small">{{ \Illuminate\Support\Str::limit($t->keluhan, 80) }}</td>
                             <td class="py-3 text-center text-dark fw-bold">{{ $t->teknisi->nama_teknisi ?? '-' }}</td>
+                            <td class="py-3 text-center text-dark" style="font-weight: 700;">
+                                {{ $t->total_bayar > 0 ? 'Rp ' . number_format($t->total_bayar, 0, ',', '.') : '-' }}
+                            </td>
                             <td class="py-3 text-center">
-                                @if($t->status == 'Sedang Dicek')
-                                    <span class="badge crm-badge badge-dicek">
-                                        <i class="fas fa-search mr-1 me-1"></i> Sedang Dicek
-                                    </span>
-                                @elseif($t->status == 'Selesai')
-                                    <span class="badge crm-badge badge-selesai">
-                                        <i class="fas fa-check-circle mr-1 me-1"></i> Selesai
-                                    </span>
+                                @if($t->status_pembayaran === 'Lunas')
+                                    <span class="badge crm-badge badge-selesai">Lunas</span>
+                                @elseif($t->status_pembayaran === 'DP')
+                                    <span class="badge crm-badge badge-proses">DP</span>
                                 @else
-                                    <span class="badge crm-badge badge-proses">
-                                        <i class="fas fa-cog fa-spin mr-1 me-1"></i> {{ $t->status }}
-                                    </span>
+                                    <span class="badge crm-badge badge-dicek">Belum Lunas</span>
+                                @endif
+                                @if($t->metode_pembayaran)
+                                    <div class="small text-muted mt-1">{{ $t->metode_pembayaran === 'QRIS/Transfer' ? 'TF/QR' : $t->metode_pembayaran }}</div>
                                 @endif
                             </td>
                             <td class="py-3 text-center">
-                                <div class="d-flex justify-content-center align-items-center gap-1">
+                                @if($t->status === 'Selesai')
+                                    <span class="badge crm-badge badge-selesai"><i class="fas fa-check-circle mr-1 me-1"></i> Selesai</span>
+                                @else
+                                    <span class="badge crm-badge badge-dicek"><i class="fas fa-hourglass-half mr-1 me-1"></i> Pending</span>
+                                @endif
+                            </td>
+                            <td class="py-3 text-center">
+                                <div class="d-flex justify-content-center align-items-center flex-wrap gap-1">
                                     <button type="button" class="btn btn-sm btn-outline-primary shadow-sm px-2 py-1" title="Ubah data" data-toggle="modal" data-target="#modalEditRegistrasi{{ $t->id_servis }}"><i class="fas fa-edit"></i></button>
                                     <a href="{{ route('registrasi-servis.cetak', $t->id_servis) }}" target="_blank" class="btn btn-sm btn-outline-success shadow-sm px-2 py-1" title="Cetak Tanda Terima"><i class="fas fa-print"></i></a>
+                                    @if($t->no_invoice)
+                                        <a href="{{ route('closing.cetak', $t->id_servis) }}" target="_blank" class="btn btn-sm btn-outline-dark shadow-sm px-2 py-1" title="Cetak Invoice"><i class="fas fa-file-invoice-dollar"></i></a>
+                                    @endif
 
                                     <form action="{{ route('registrasi-servis.destroy', $t->id_servis) }}" method="POST" class="d-inline form-hapus" data-judul="Yakin ingin menghapus?" data-pesan="Tiket {{ $t->no_tiket }} akan dihapus dan tidak dapat dikembalikan.">
                                         @csrf
@@ -389,7 +403,7 @@ body, html {
     @include('registrasi.edit', ['t' => $t])
 @endforeach
 
-<!-- Include Modal Tambah Registrasi -->
+<!-- Modal Tambah Registrasi -->
 @include('registrasi.create')
 
 {{-- ================================================================= --}}
@@ -418,9 +432,14 @@ $(document).ready(function(){
         $(".alert-success").fadeOut(500, function() { $(this).remove(); });
     }, 4000);
 
-    // Buka kembali modal tambah jika validasi gagal, supaya isian tidak hilang
-    @if($errors->any() && session('_modal') === 'tambah')
-        $('#modalTambahRegistrasi').modal('show');
+    // Buka kembali modal yang barusan gagal disimpan, supaya isian tidak hilang
+    @if($errors->any() && session('_modal'))
+        var modalGagal = @json(session('_modal'));
+        if (modalGagal === 'tambah') {
+            $('#modalTambahRegistrasi').modal('show');
+        } else if (String(modalGagal).indexOf('edit-') === 0) {
+            $('#modalEditRegistrasi' + String(modalGagal).substring(5)).modal('show');
+        }
     @endif
 });
 </script>

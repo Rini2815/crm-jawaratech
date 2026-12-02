@@ -17,6 +17,23 @@
                 <div class="modal-body px-4 mt-2">
                     <h6 class="text-primary mb-3" style="font-weight: 600; font-size: 0.9rem;">IDENTITAS PELANGGAN</h6>
                     <div class="mb-3">
+                        <label style="font-size: 0.85rem; font-weight: 600;">Kode Konsumen</label>
+                        <input type="text" class="form-control" value="{{ $k->kode_konsumen ?? '-' }}" readonly style="border-radius: 6px; background-color: #f1f5f9; font-weight: 600;">
+                    </div>
+                    <div class="mb-3">
+                        <label style="font-size: 0.85rem; font-weight: 600;">Cabang</label>
+                        <select name="id_cabang" class="form-control" required style="border-radius: 6px;" onchange="var o=this.options[this.selectedIndex]; var w=this.closest('.mb-3').nextElementSibling; var l=o.dataset.lainnya==='1'; w.style.display=l?'':'none'; var i=w.querySelector('input'); i.required=l; if(!l){i.value='';}">
+                            <option value="" disabled {{ $k->id_cabang ? '' : 'selected' }}>-- Pilih Cabang --</option>
+                            @foreach($cabang as $c)
+                                <option value="{{ $c->id_cabang }}" data-lainnya="{{ strtolower($c->nama_cabang) === 'lainnya' ? '1' : '0' }}" {{ $k->id_cabang == $c->id_cabang ? 'selected' : '' }}>{{ $c->nama_cabang }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="mb-3" style="{{ strtolower((string) $k->nama_cabang) === 'lainnya' ? '' : 'display: none;' }}">
+                        <label style="font-size: 0.85rem; font-weight: 600;">Nama Cabang Lainnya</label>
+                        <input type="text" name="cabang_lainnya" class="form-control" value="{{ $k->cabang_lainnya }}" maxlength="45" placeholder="Isi nama cabang secara manual" {{ strtolower((string) $k->nama_cabang) === 'lainnya' ? 'required' : '' }} style="border-radius: 6px;">
+                    </div>
+                    <div class="mb-3">
                         <label style="font-size: 0.85rem; font-weight: 600;">Nama Lengkap</label>
                         <input type="text" name="nama" class="form-control" value="{{ $k->nama }}" required maxlength="45" style="border-radius: 6px;">
                     </div>

@@ -9,7 +9,7 @@ class Konsumen extends Model
     protected $table = 'ms_konsumen';
     protected $primaryKey = 'id_konsumen';
 
-    protected $fillable = ['nama', 'no_whatsapp', 'alamat'];
+    protected $fillable = ['kode_konsumen', 'id_cabang', 'cabang_lainnya', 'nama', 'no_whatsapp', 'alamat'];
 
     public function unit()
     {

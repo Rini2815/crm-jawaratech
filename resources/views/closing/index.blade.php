@@ -1,3 +1,7 @@
+{{-- ============================================================ --}}
+{{-- HALAMAN DAFTAR MENU CLOSING (index closing) --}}
+{{-- SIMPAN SEBAGAI: resources/views/closing/index.blade.php --}}
+{{-- ============================================================ --}}
 @extends('layouts.app')
 
 @section('content')
@@ -89,14 +93,15 @@ body, html {
     border-color: #cbd5e1 !important;
 }
 
+/* Daftar unit / garansi di dalam satu invoice */
+.unit-item { padding: 4px 0; border-bottom: 1px dashed #cbd5e1; }
+.unit-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.unit-item:first-child { padding-top: 0; }
+
 /* Lebar modal */
 .modal-custom-size {
     max-width: 800px !important;
     width: 90%;
-}
-.modal-body-scroll {
-    max-height: 70vh;
-    overflow-y: auto;
 }
 .total-box {
     background: #f1f5f9;
@@ -107,7 +112,7 @@ body, html {
 }
 .total-box .lbl-total { color: #1d4ed8; font-size: 1.1rem; }
 
-/* ===== Modal Konfirmasi Hapus (Custom) ===== */
+/* ===== Modal Konfirmasi Batalkan (Custom) ===== */
 .hapus-overlay {
     position: fixed;
     top: 0;
@@ -216,7 +221,7 @@ body, html {
                     <i class="fas fa-check-circle text-info"></i> Closing Servis
                 </h1>
                 <p class="text-light opacity-75 mb-0" style="font-weight: 400; font-size: 0.85rem;">
-                    Selesaikan tiket servis, catat biaya &amp; pembayaran, terbitkan invoice, dan cetak nota
+                    Hasil closing servis. Invoice terbit otomatis dari menu Registrasi Servis saat semua unit pada nota berstatus Selesai
                 </p>
             </div>
         </div>
@@ -302,17 +307,12 @@ body, html {
     </div>
 
     <!-- ================================================================= -->
-    <!-- DAFTAR CLOSING                                                    -->
+    <!-- DAFTAR CLOSING (hanya hasil, tanpa tombol tambah)                 -->
     <!-- ================================================================= -->
     <div class="card crm-card overflow-hidden mb-4">
-        <div class="card-header bg-white border-bottom pt-4 px-4 pb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <h5 class="m-0 text-dark fw-bold">Daftar Invoice Closing</h5>
-                <small class="text-muted">Riwayat closing servis, status pembayaran, dan cetak nota pelanggan</small>
-            </div>
-            <button type="button" class="btn btn-primary px-3 py-2 fw-semibold rounded-pill shadow-sm text-sm" data-toggle="modal" data-target="#modalTambahClosing">
-                <i class="fas fa-file-invoice-dollar mr-1"></i> Tambah Closing
-            </button>
+        <div class="card-header bg-white border-bottom pt-4 px-4 pb-3">
+            <h5 class="m-0 text-dark fw-bold">Daftar Invoice Closing</h5>
+            <small class="text-muted">Riwayat closing servis, status pembayaran, dan cetak nota pelanggan</small>
         </div>
 
         <!-- Bar Filter & Pencarian -->
@@ -366,11 +366,11 @@ body, html {
                             <th class="py-3 text-white text-center" style="width: 4%;">NO</th>
                             <th class="py-3 text-white text-center" style="width: 12%;">NO INVOICE / TIKET</th>
                             <th class="py-3 text-white text-center" style="width: 13%;">PELANGGAN</th>
-                            <th class="py-3 text-white text-center" style="width: 15%;">UNIT</th>
+                            <th class="py-3 text-white text-center" style="width: 16%;">UNIT</th>
                             <th class="py-3 text-white text-center" style="width: 9%;">TEKNISI</th>
                             <th class="py-3 text-white text-center" style="width: 12%;">TOTAL BAYAR</th>
-                            <th class="py-3 text-white text-center" style="width: 11%;">PEMBAYARAN</th>
-                            <th class="py-3 text-white text-center" style="width: 10%; min-width: 105px;">GARANSI</th>
+                            <th class="py-3 text-white text-center" style="width: 10%;">PEMBAYARAN</th>
+                            <th class="py-3 text-white text-center" style="width: 11%; min-width: 105px;">GARANSI</th>
                             <th class="py-3 text-white text-center" style="width: 8%;">TGL CLOSING</th>
                             <th class="py-3 text-white text-center" style="width: 10%; min-width: 130px;">AKSI</th>
                         </tr>
@@ -379,6 +379,7 @@ body, html {
                         @forelse($closing as $c)
                         @php
                             $kelasBayar = $c->status_pembayaran === 'Lunas' ? 'badge-lunas' : ($c->status_pembayaran === 'DP' ? 'badge-dp' : 'badge-belum');
+                            $banyakUnit = $c->units->count() > 1;
                         @endphp
                         <tr>
                             <td class="px-3 py-3 text-secondary text-center">{{ $loop->iteration }}</td>
@@ -387,10 +388,14 @@ body, html {
                                 <small class="text-muted">{{ $c->no_tiket }}</small>
                             </td>
                             <td class="py-3">
-                                <div class="text-dark" style="font-weight: 600;">{{ $c->unit->konsumen->nama ?? '-' }}</div>
-                                <small class="text-muted">{{ $c->unit->konsumen->no_whatsapp ?? '' }}</small>
+                                <div class="text-dark" style="font-weight: 600;">{{ $c->konsumen->nama ?? '-' }}</div>
+                                <small class="text-muted">{{ $c->konsumen->no_whatsapp ?? '' }}</small>
                             </td>
-                            <td class="py-3 text-secondary">{{ $c->label_unit }}</td>
+                            <td class="py-3 text-secondary">
+                                @foreach($c->units as $no => $su)
+                                    <div class="unit-item">{{ $banyakUnit ? ($no + 1) . '. ' : '' }}{{ $su->label_unit }}</div>
+                                @endforeach
+                            </td>
                             <td class="py-3 text-center text-dark fw-bold">{{ $c->teknisi->nama_teknisi ?? '-' }}</td>
                             <td class="py-3 text-right" style="white-space: nowrap;">
                                 <div class="text-dark fw-bold">Rp {{ number_format($c->total_bayar, 0, ',', '.') }}</div>
@@ -400,22 +405,28 @@ body, html {
                             </td>
                             <td class="py-3 text-center">
                                 <span class="badge crm-badge {{ $kelasBayar }}">{{ $c->status_pembayaran }}</span>
-                                <div><small class="text-muted">{{ $c->metode_pembayaran ?? '-' }}</small></div>
+                                <div><small class="text-muted">{{ $c->metode_pembayaran === 'QRIS/Transfer' ? 'TF/QR' : ($c->metode_pembayaran ?? '-') }}</small></div>
                             </td>
                             <td class="py-3 text-center">
-                                @if((int) $c->masa_garansi_hari > 0)
-                                    <span class="badge crm-badge badge-garansi">{{ $c->masa_garansi_hari }} Hari</span>
-                                    @if($c->garansi_berakhir)
-                                        <div><small class="text-muted">s.d. {{ \Carbon\Carbon::parse($c->garansi_berakhir)->format('d/m/Y') }}</small></div>
-                                    @endif
-                                @else
-                                    <span class="badge crm-badge badge-tanpa-garansi">Tanpa Garansi</span>
-                                @endif
+                                @foreach($c->units as $no => $su)
+                                    <div class="unit-item">
+                                        @if((int) $su->masa_garansi_hari > 0)
+                                            @if($banyakUnit)<small class="text-muted">Unit {{ $no + 1 }}:</small>@endif
+                                            <span class="badge crm-badge badge-garansi">{{ $su->masa_garansi_hari }} Hari</span>
+                                            @if($su->garansi_berakhir)
+                                                <div><small class="text-muted">s.d. {{ \Carbon\Carbon::parse($su->garansi_berakhir)->format('d/m/Y') }}</small></div>
+                                            @endif
+                                        @else
+                                            @if($banyakUnit)<small class="text-muted">Unit {{ $no + 1 }}:</small>@endif
+                                            <span class="badge crm-badge badge-tanpa-garansi">Tanpa Garansi</span>
+                                        @endif
+                                    </div>
+                                @endforeach
                             </td>
                             <td class="py-3 text-center text-secondary" style="font-size: 0.85rem;">{{ $c->tanggal_closing ? $c->tanggal_closing->format('d/m/Y') : '-' }}</td>
                             <td class="py-3 text-center">
                                 <div class="aksi-wrap">
-                                    <button type="button" class="btn btn-sm btn-outline-primary shadow-sm px-2 py-1" title="Ubah data" data-toggle="modal" data-target="#modalEditClosing{{ $c->id_servis }}"><i class="fas fa-edit"></i></button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary shadow-sm px-2 py-1" title="Ubah pembayaran" data-toggle="modal" data-target="#modalEditClosing{{ $c->id_servis }}"><i class="fas fa-edit"></i></button>
                                     <a href="{{ route('closing.cetak', $c->id_servis) }}" target="_blank" class="btn btn-sm btn-outline-success shadow-sm px-2 py-1" title="Cetak nota"><i class="fas fa-print"></i></a>
                                     <!-- Tombol Batalkan Closing: konfirmasi memakai modal custom -->
                                     <form id="formHapusClosing{{ $c->id_servis }}" action="{{ route('closing.destroy', $c->id_servis) }}" method="POST" class="d-inline">
@@ -432,7 +443,7 @@ body, html {
                                 @if(request()->filled('search') || request()->filled('status_pembayaran') || request()->filled('periode'))
                                     Tidak ada data closing yang cocok dengan pencarian / filter.
                                 @else
-                                    Belum ada data closing. Klik "Tambah Closing" untuk menyelesaikan tiket servis.
+                                    Belum ada data closing. Closing terbit otomatis saat semua unit pada sebuah nota di menu Registrasi Servis berstatus Selesai.
                                 @endif
                             </td>
                         </tr>
@@ -446,27 +457,22 @@ body, html {
 </div>
 
 {{-- ================================================================= --}}
-{{-- MODAL (diletakkan di luar container agar tidak tertutup layar gelap) --}}
+{{-- MODAL UBAH PEMBAYARAN (satu per invoice, di luar container)       --}}
 {{-- ================================================================= --}}
-
-<!-- Modal Tambah Closing (dari file closing/create.blade.php) -->
-@include('closing.create')
-
-<!-- Modal Edit Closing (satu per data) -->
 @foreach($closing as $c)
 @php $isOld = old('_modal') === 'modalEditClosing' . $c->id_servis; @endphp
 <div class="modal fade crm-wrapper" id="modalEditClosing{{ $c->id_servis }}" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-custom-size modal-dialog-centered" role="document">
         <div class="modal-content" style="border-radius: 10px; border: none; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);">
             <div class="modal-header py-3 px-4 text-white" style="background-color: #1e293b; border-bottom: 1px solid #1e293b; border-top-left-radius: 10px; border-top-right-radius: 10px;">
-                <h5 class="modal-title text-white mb-0" style="font-weight: 700; font-size: 1.15rem;"><i class="fas fa-edit mr-2"></i>Edit Invoice {{ $c->no_invoice }}</h5>
+                <h5 class="modal-title text-white mb-0" style="font-weight: 700; font-size: 1.15rem;"><i class="fas fa-edit mr-2"></i>Ubah Pembayaran {{ $c->no_invoice }}</h5>
                 <button type="button" data-dismiss="modal" aria-label="Close" style="color: #ffffff; opacity: 1; background: transparent; border: none; font-size: 1.5rem; padding: 0; line-height: 1;"><span aria-hidden="true">&times;</span></button>
             </div>
             <form action="{{ route('closing.update', $c->id_servis) }}" method="POST" autocomplete="off" class="form-closing">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="_modal" value="modalEditClosing{{ $c->id_servis }}">
-                <div class="modal-body modal-body-scroll p-4 bg-white text-dark">
+                <div class="modal-body p-4 bg-white text-dark">
 
                     <div class="row mb-3">
                         <div class="col-md-6 mb-3 mb-md-0">
@@ -475,89 +481,53 @@ body, html {
                         </div>
                         <div class="col-md-6">
                             <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Pelanggan</label>
-                            <input type="text" class="form-control py-2" value="{{ $c->unit->konsumen->nama ?? '-' }}" readonly style="border-radius: 6px; background-color: #f1f5f9; cursor: not-allowed;">
-                        </div>
-                    </div>
-
-                    <div class="row mb-3">
-                        <div class="col-md-6 mb-3 mb-md-0">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Unit Servis</label>
-                            <input type="text" class="form-control py-2" value="{{ $c->label_unit }}" readonly style="border-radius: 6px; background-color: #f1f5f9; cursor: not-allowed;">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Nama Teknisi</label>
-                            {{-- Hanya tampilan: nama teknisi tidak dikirim ke server, controller memakai teknisi bawaan tiket --}}
-                            <input type="text" class="form-control py-2" value="{{ $c->teknisi->nama_teknisi ?? '' }}" readonly style="border-radius: 6px; background-color: #f1f5f9; cursor: not-allowed;">
-                            <small class="text-muted" style="font-size: 11px;">*Mengikuti data registrasi tiket, tidak dapat diubah di sini</small>
+                            <input type="text" class="form-control py-2" value="{{ $c->konsumen->nama ?? '-' }}" readonly style="border-radius: 6px; background-color: #f1f5f9; cursor: not-allowed;">
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Rincian Tindakan / Sparepart <span class="text-danger">*</span></label>
-                        <textarea name="rincian_pengerjaan" class="form-control" rows="3" required style="border-radius: 6px;">{{ $isOld ? old('rincian_pengerjaan') : $c->catatan }}</textarea>
+                        <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Unit Servis</label>
+                        <input type="text" class="form-control py-2" value="{{ $c->units->map(fn ($su) => $su->label_unit)->implode(', ') }}" readonly style="border-radius: 6px; background-color: #f1f5f9; cursor: not-allowed;">
+                        <small class="text-muted" style="font-size: 11px;">*Rincian biaya, diskon, unit, dan garansi diubah lewat menu Registrasi Servis</small>
                     </div>
 
                     <div class="row mb-3">
                         <div class="col-md-4 mb-3 mb-md-0">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Biaya Jasa (Rp) <span class="text-danger">*</span></label>
-                            <input type="number" name="biaya_jasa" class="form-control py-2 in-jasa" min="0" step="1" value="{{ $isOld ? old('biaya_jasa') : $c->biaya_jasa }}" required style="border-radius: 6px;">
-                        </div>
-                        <div class="col-md-4 mb-3 mb-md-0">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Biaya Sparepart (Rp)</label>
-                            <input type="number" name="biaya_sparepart" class="form-control py-2 in-sparepart" min="0" step="1" value="{{ $isOld ? old('biaya_sparepart') : $c->biaya_sparepart }}" style="border-radius: 6px;">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Diskon (Rp)</label>
-                            <input type="number" name="diskon" class="form-control py-2 in-diskon" min="0" step="1" value="{{ $isOld ? old('diskon') : $c->diskon }}" style="border-radius: 6px;">
-                        </div>
-                    </div>
-
-                    <div class="row mb-3">
-                        <div class="col-md-4 mb-3 mb-md-0">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Metode Pembayaran <span class="text-danger">*</span></label>
-                            <select name="metode_pembayaran" class="form-control py-2 select-cari" data-search-placeholder="Cari metode pembayaran..." required style="border-radius: 6px;">
-                                @php $metodeNow = $isOld ? old('metode_pembayaran') : $c->metode_pembayaran; @endphp
-                                @foreach(['Tunai', 'QRIS/Transfer'] as $m)
-                                    <option value="{{ $m }}" {{ $metodeNow === $m ? 'selected' : '' }}>{{ $m }}</option>
-                                @endforeach
+                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Metode Pembayaran</label>
+                            @php $metodeNow = $isOld ? old('metode_pembayaran') : $c->metode_pembayaran; @endphp
+                            <select name="metode_pembayaran" class="form-control py-2" style="border-radius: 6px;">
+                                <option value="">-- Pilih --</option>
+                                <option value="Tunai" {{ $metodeNow === 'Tunai' ? 'selected' : '' }}>Tunai</option>
+                                <option value="QRIS/Transfer" {{ $metodeNow === 'QRIS/Transfer' ? 'selected' : '' }}>TF/QR</option>
                             </select>
                         </div>
                         <div class="col-md-4 mb-3 mb-md-0">
-                            <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Masa Garansi <span class="text-danger">*</span></label>
-                            <select name="garansi" class="form-control py-2 select-cari" data-search-placeholder="Cari masa garansi..." required style="border-radius: 6px;">
-                                @php $garansiNow = $isOld ? old('garansi') : $c->masa_garansi_hari; @endphp
-                                @foreach([0 => 'Tanpa Garansi', 7 => '7 Hari', 14 => '14 Hari', 30 => '30 Hari', 60 => '60 Hari'] as $hari => $label)
-                                    <option value="{{ $hari }}" {{ (string) $garansiNow === (string) $hari ? 'selected' : '' }}>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-4">
                             <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Status Pembayaran <span class="text-danger">*</span></label>
-                            <select name="status_pembayaran" class="form-control py-2 in-status select-cari" data-search-placeholder="Cari status pembayaran..." required style="border-radius: 6px;">
-                                @php $statusNow = $isOld ? old('status_pembayaran') : $c->status_pembayaran; @endphp
+                            @php $statusNow = $isOld ? old('status_pembayaran') : $c->status_pembayaran; @endphp
+                            <select name="status_pembayaran" class="form-control py-2 in-status" required style="border-radius: 6px;">
                                 @foreach(['Lunas', 'DP', 'Belum Lunas'] as $sb)
                                     <option value="{{ $sb }}" {{ $statusNow === $sb ? 'selected' : '' }}>{{ $sb }}</option>
                                 @endforeach
                             </select>
                         </div>
-                    </div>
-
-                    <div class="row mb-2">
-                        <div class="col-md-6 mb-3 mb-md-0 grp-dp" style="display: none;">
+                        <div class="col-md-4 grp-dp" style="display: none;">
                             <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Jumlah DP (Rp) <span class="text-danger">*</span></label>
                             <input type="number" name="jumlah_dp" class="form-control py-2 in-dp" min="1" step="1" value="{{ $isOld ? old('jumlah_dp') : ($c->jumlah_dp > 0 ? $c->jumlah_dp : '') }}" style="border-radius: 6px;">
                         </div>
+                    </div>
+
+                    <div class="row mb-2">
                         <div class="col-md-6 ml-md-auto">
                             <div class="total-box d-flex justify-content-between align-items-center">
                                 <span class="text-dark">Total Bayar</span>
-                                <span class="lbl-total">Rp 0</span>
+                                <span class="lbl-total">Rp {{ number_format($c->total_bayar, 0, ',', '.') }}</span>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer px-4 py-3" style="border-top: 1px solid #e2e8f0; background-color: #f8fafc; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px;">
                     <button type="button" class="btn btn-light px-4 py-2" data-dismiss="modal" style="font-weight: 600; border-radius: 6px; border: 1px solid #cbd5e1;">Batal</button>
-                    <button type="submit" class="btn btn-primary px-4 py-2" style="font-weight: 600; border-radius: 6px; background-color: #2563eb; border-color: #2563eb;"><i class="fas fa-save mr-1"></i> Perbarui Invoice</button>
+                    <button type="submit" class="btn btn-primary px-4 py-2" style="font-weight: 600; border-radius: 6px; background-color: #2563eb; border-color: #2563eb;"><i class="fas fa-save mr-1"></i> Perbarui Pembayaran</button>
                 </div>
             </form>
         </div>
@@ -565,19 +535,12 @@ body, html {
 </div>
 @endforeach
 
-<!-- Datalist Global untuk Auto-complete nama teknisi -->
-<datalist id="datalist_teknisi">
-    @foreach($teknisi as $namaTeknisi)
-        <option value="{{ $namaTeknisi }}"></option>
-    @endforeach
-</datalist>
-
 <!-- Modal Konfirmasi Batalkan Closing (Custom) -->
 <div class="hapus-overlay" id="hapusOverlay" aria-hidden="true">
     <div class="hapus-box" role="dialog" aria-modal="true" aria-labelledby="hapusTitle">
         <div class="hapus-icon"><i class="fas fa-trash"></i></div>
         <h5 class="hapus-title" id="hapusTitle">Yakin ingin membatalkan closing?</h5>
-        <p class="hapus-text">Closing <span id="hapusInvoice" style="font-weight: 600;"></span> akan dibatalkan. Tiket <span id="hapusTiket" style="font-weight: 600;"></span> akan kembali ke status Proses Servis.</p>
+        <p class="hapus-text">Closing <span id="hapusInvoice" style="font-weight: 600;"></span> akan dibatalkan. Tiket <span id="hapusTiket" style="font-weight: 600;"></span> akan kembali ke status Pending. Rincian biaya dan pembayaran tetap tersimpan.</p>
         <div class="hapus-actions">
             <button type="button" class="hapus-btn hapus-btn-batal" id="hapusBatal">Batal</button>
             <button type="button" class="hapus-btn hapus-btn-ya" id="hapusYa"><i class="fas fa-trash"></i> Ya, Batalkan</button>
@@ -588,9 +551,6 @@ body, html {
 <!-- Script JS (Bootstrap 4.6) -->
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
-<!-- Select2 (kolom pencarian pada pilihan tiket servis, metode, garansi, dan status pembayaran) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/i18n/id.min.js"></script>
 <script>
 $(document).ready(function(){
     // Notifikasi sukses hilang otomatis setelah 4 detik
@@ -598,90 +558,15 @@ $(document).ready(function(){
         $(".alert-success").fadeOut(500, function() { $(this).remove(); });
     }, 4000);
 
-    // Hitung total bayar & tampilkan kolom DP hanya jika status "DP"
-    function rupiah(n) {
-        return 'Rp ' + (n || 0).toLocaleString('id-ID');
-    }
-    function hitung($form) {
-        var jasa      = parseInt($form.find('.in-jasa').val(), 10) || 0;
-        var sparepart = parseInt($form.find('.in-sparepart').val(), 10) || 0;
-        var diskon    = parseInt($form.find('.in-diskon').val(), 10) || 0;
-        $form.find('.lbl-total').text(rupiah(jasa + sparepart - diskon));
-    }
+    // Kolom DP hanya tampil jika status pembayaran "DP"
     function aturDp($form) {
         var pakaiDp = $form.find('.in-status').val() === 'DP';
         $form.find('.grp-dp').toggle(pakaiDp);
         $form.find('.in-dp').prop('required', pakaiDp);
     }
 
-    $('.form-closing').each(function() {
-        hitung($(this));
-        aturDp($(this));
-    });
-    $(document).on('input change', '.form-closing', function() {
-        hitung($(this));
-        aturDp($(this));
-    });
-
-    // Angka 0 default hilang otomatis saat kolom biaya diklik, dan kembali jadi 0 jika dibiarkan kosong
-    $(document).on('focus', '.in-jasa, .in-sparepart, .in-diskon', function() {
-        if ($(this).val() === '0') {
-            $(this).val('');
-            hitung($(this).closest('form'));
-        }
-    });
-    $(document).on('blur', '.in-jasa, .in-sparepart, .in-diskon', function() {
-        if ($(this).val() === '') {
-            $(this).val('0');
-            hitung($(this).closest('form'));
-        }
-    });
-
-    // Semua pilihan ber-class "select-cari" (tiket servis, metode, garansi, status pembayaran)
-    // dibuat punya kolom pencarian (Select2), di modal Tambah maupun Edit.
-    // minimumResultsForSearch: 0 -> kolom pencarian selalu tampil, walau pilihannya sedikit.
-    // dropdownParent: .modal-content (bukan .modal) supaya posisi dropdown tepat di bawah kolom,
-    // tidak melenceng ke atas saat modal ter-scroll.
-    if ($.fn.select2) {
-        $('.select-cari').each(function() {
-            var $pilihan = $(this);
-            var opsi = {
-                theme: 'bootstrap4',
-                width: '100%',
-                language: 'id',
-                minimumResultsForSearch: 0,
-                dropdownParent: $pilihan.closest('.modal-content')
-            };
-            if ($pilihan.data('placeholder')) {
-                opsi.placeholder = $pilihan.data('placeholder');
-            }
-            $pilihan.select2(opsi);
-        });
-
-        // Isi placeholder kolom pencarian (mis. "Cari nama / no. WhatsApp pelanggan...") dan fokuskan
-        $(document).on('select2:open', '.select-cari', function() {
-            var $dropdown = $(this).data('select2').$dropdown;
-            var teks      = $(this).data('search-placeholder') || 'Cari...';
-            var $kolom    = $dropdown.find('.select2-search__field');
-            $kolom.attr('placeholder', teks);
-            setTimeout(function() { $kolom.trigger('focus'); }, 0);
-        });
-    }
-
-    // Nama teknisi selalu mengikuti tiket yang dipilih (bawaan registrasi, tidak bisa diubah manual)
-    function isiTeknisi($select) {
-        var teknisi = $select.find('option:selected').data('teknisi') || '';
-        $select.closest('form').find('.in-teknisi').val(teknisi);
-    }
-    $(document).on('change', '.in-tiket', function() {
-        isiTeknisi($(this));
-    });
-    // Saat halaman dimuat ulang (mis. validasi gagal) dan tiket sudah terpilih
-    $('.in-tiket').each(function() {
-        if ($(this).val()) {
-            isiTeknisi($(this));
-        }
-    });
+    $('.form-closing').each(function() { aturDp($(this)); });
+    $(document).on('change', '.form-closing', function() { aturDp($(this)); });
 
     // ===== Modal Konfirmasi Batalkan Closing (Custom) =====
     var formTerpilih = null;
@@ -720,9 +605,7 @@ $(document).ready(function(){
     // Buka kembali modal yang tadi diisi jika validasi gagal
     @if($errors->any() && old('_modal'))
     var modalId = @json(old('_modal'));
-    if (modalId === 'tambah') {
-        $('#modalTambahClosing').modal('show');
-    } else if (/^modalEditClosing\d+$/.test(modalId)) {
+    if (/^modalEditClosing\d+$/.test(modalId)) {
         $('#' + modalId).modal('show');
     }
     @endif

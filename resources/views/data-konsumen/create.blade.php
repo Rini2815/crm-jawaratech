@@ -16,6 +16,20 @@
                 <div class="modal-body px-4 mt-2">
                     <h6 class="text-primary mb-3" style="font-weight: 600; font-size: 0.9rem;">IDENTITAS PELANGGAN</h6>
                     <div class="mb-3">
+                        <label style="font-size: 0.85rem; font-weight: 600;">Cabang</label>
+                        <select name="id_cabang" class="form-control" required style="border-radius: 6px;" onchange="var o=this.options[this.selectedIndex]; var w=this.closest('.mb-3').nextElementSibling; var l=o.dataset.lainnya==='1'; w.style.display=l?'':'none'; var i=w.querySelector('input'); i.required=l; if(!l){i.value='';}">
+                            <option value="" disabled selected>-- Pilih Cabang --</option>
+                            @foreach($cabang as $c)
+                                <option value="{{ $c->id_cabang }}" data-lainnya="{{ strtolower($c->nama_cabang) === 'lainnya' ? '1' : '0' }}">{{ $c->nama_cabang }}</option>
+                            @endforeach
+                        </select>
+                        <small class="text-muted">Kode konsumen dibuat otomatis sesuai cabang (contoh: MGT-0001, CRB-0001).</small>
+                    </div>
+                    <div class="mb-3" style="display: none;">
+                        <label style="font-size: 0.85rem; font-weight: 600;">Nama Cabang Lainnya</label>
+                        <input type="text" name="cabang_lainnya" class="form-control" maxlength="45" placeholder="Isi nama cabang secara manual" style="border-radius: 6px;">
+                    </div>
+                    <div class="mb-3">
                         <label style="font-size: 0.85rem; font-weight: 600;">Nama Lengkap</label>
                         <input type="text" name="nama" class="form-control" required maxlength="45" placeholder="Masukkan nama konsumen" style="border-radius: 6px;">
                     </div>

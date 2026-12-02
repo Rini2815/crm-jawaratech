@@ -1,3 +1,7 @@
+{{-- ============================================================ --}}
+{{-- HALAMAN DAFTAR MENU REGISTRASI SERVIS (index registrasi) --}}
+{{-- SIMPAN SEBAGAI: resources/views/registrasi/index.blade.php --}}
+{{-- ============================================================ --}}
 @extends('layouts.app')
 
 @section('content')
@@ -177,7 +181,7 @@ body, html {
                     <i class="fas fa-file-alt text-info"></i> Registrasi Servis
                 </h1>
                 <p class="text-light opacity-75 mb-0" style="font-weight: 400; font-size: 0.95rem;">
-                    Halaman Tiket Registrasi Servis Berjalan CRM Jawaratech
+                    Registrasi dan closing dalam satu form. Invoice terbit otomatis di menu Closing saat semua unit pada nota berstatus Selesai
                 </p>
             </div>
         </div>
@@ -340,8 +344,13 @@ body, html {
                                             <span class="badge crm-badge {{ $su->status === 'Selesai' ? 'badge-selesai' : 'badge-dicek' }}">{{ $su->status }}</span>
                                         </div>
                                         <div class="small text-secondary">{{ \Illuminate\Support\Str::limit($su->keluhan, 80) }}</div>
-                                        @if($su->tanggal_estimasi_selesai)
-                                            <div class="small text-muted"><i class="far fa-calendar-check mr-1"></i>Perkiraan selesai {{ $su->tanggal_estimasi_selesai->format('d-m-Y') }}</div>
+                                        @php
+                                            $tglUnit = $su->status === 'Selesai'
+                                                ? ($tglSelesai[$su->id_servis_unit] ?? $su->tanggal_estimasi_selesai)
+                                                : $su->tanggal_estimasi_selesai;
+                                        @endphp
+                                        @if($tglUnit)
+                                            <div class="small text-muted"><i class="far fa-calendar-check mr-1"></i>{{ $su->status === 'Selesai' ? 'Closing' : 'Rencana closing' }} {{ \Carbon\Carbon::parse($tglUnit)->format('d-m-Y') }}</div>
                                         @endif
                                     </div>
                                 @endforeach
@@ -398,13 +407,15 @@ body, html {
 
 </div>
 
-{{-- MODAL EDIT TIKET (satu per data, di luar container) --}}
-@foreach($tiket as $t)
-    @include('registrasi.edit', ['t' => $t])
-@endforeach
+{{-- ================================================================= --}}
+{{-- FORM GABUNGAN REGISTRASI + CLOSING (satu file: registrasi/form.blade.php) --}}
+{{-- Modal tambah, lalu satu modal ubah per tiket. Di luar container agar tidak tertutup layar gelap. --}}
+{{-- ================================================================= --}}
+@include('registrasi.form', ['mode' => 'create'])
 
-<!-- Modal Tambah Registrasi -->
-@include('registrasi.create')
+@foreach($tiket as $t)
+    @include('registrasi.form', ['mode' => 'edit', 't' => $t])
+@endforeach
 
 {{-- ================================================================= --}}
 {{-- MODAL KONFIRMASI HAPUS (gaya sama dengan modal logout)            --}}

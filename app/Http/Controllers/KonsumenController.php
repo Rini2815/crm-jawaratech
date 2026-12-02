@@ -5,14 +5,21 @@ namespace App\Http\Controllers;
 use App\Models\Konsumen;
 use App\Models\Unit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class KonsumenController extends Controller
 {
     public function index()
     {
-        // Konsumen terbaru di paling atas
-        $konsumen = Konsumen::withCount('unit')->orderByDesc('id_konsumen')->get();
+        // Konsumen terbaru di paling atas (ikut membawa nama cabang)
+        $konsumen = Konsumen::select('ms_konsumen.*', 'ms_cabang.nama_cabang')
+            ->withCount('unit')
+            ->leftJoin('ms_cabang', 'ms_cabang.id_cabang', '=', 'ms_konsumen.id_cabang')
+            ->orderByDesc('ms_konsumen.id_konsumen')
+            ->get();
+
+        $cabang = DB::table('ms_cabang')->orderBy('id_cabang')->get();
 
         $totalKonsumen = $konsumen->count();
         $totalUnit     = Unit::count();
@@ -23,7 +30,7 @@ class KonsumenController extends Controller
             ->where('garansi_brand', '!=', 'Tidak Bergaransi')
             ->count();
 
-        return view('data-konsumen.index', compact('konsumen', 'totalKonsumen', 'totalUnit', 'unitGaransi'));
+        return view('data-konsumen.index', compact('konsumen', 'cabang', 'totalKonsumen', 'totalUnit', 'unitGaransi'));
     }
 
     public function store(Request $request)
@@ -31,16 +38,24 @@ class KonsumenController extends Controller
         $request->merge(['no_wa' => preg_replace('/\D/', '', (string) $request->no_wa)]);
 
         $request->validate([
-            'nama'   => 'required|string|max:45',
-            'no_wa'  => 'required|digits_between:8,15|unique:ms_konsumen,no_whatsapp',
-            'alamat' => 'required|string|max:100',
+            'id_cabang'      => 'required|exists:ms_cabang,id_cabang',
+            'cabang_lainnya' => [Rule::requiredIf(fn () => $this->isLainnya($request->id_cabang)), 'nullable', 'string', 'max:45'],
+            'nama'      => 'required|string|max:45',
+            'no_wa'     => 'required|digits_between:8,15|unique:ms_konsumen,no_whatsapp',
+            'alamat'    => 'required|string|max:100',
         ], $this->pesan());
 
-        Konsumen::create([
-            'nama'        => $request->nama,
-            'no_whatsapp' => $request->no_wa,
-            'alamat'      => $request->alamat,
-        ]);
+        // Kode dibuat otomatis per cabang, dalam transaksi supaya tidak bentrok
+        DB::transaction(function () use ($request) {
+            Konsumen::create([
+                'kode_konsumen' => $this->buatKode((int) $request->id_cabang),
+                'id_cabang'     => $request->id_cabang,
+                'cabang_lainnya' => $this->isLainnya($request->id_cabang) ? trim($request->cabang_lainnya) : null,
+                'nama'          => $request->nama,
+                'no_whatsapp'   => $request->no_wa,
+                'alamat'        => $request->alamat,
+            ]);
+        });
 
         return redirect()->route('data-konsumen')->with('success', 'Data konsumen berhasil ditambahkan.');
     }
@@ -52,19 +67,33 @@ class KonsumenController extends Controller
         $request->merge(['no_wa' => preg_replace('/\D/', '', (string) $request->no_wa)]);
 
         $request->validate([
-            'nama'   => 'required|string|max:45',
-            'no_wa'  => [
+            'id_cabang' => 'required|exists:ms_cabang,id_cabang',
+            'cabang_lainnya' => [Rule::requiredIf(fn () => $this->isLainnya($request->id_cabang)), 'nullable', 'string', 'max:45'],
+            'nama'      => 'required|string|max:45',
+            'no_wa'     => [
                 'required', 'digits_between:8,15',
                 Rule::unique('ms_konsumen', 'no_whatsapp')->ignore($konsumen->id_konsumen, 'id_konsumen'),
             ],
-            'alamat' => 'required|string|max:100',
+            'alamat'    => 'required|string|max:100',
         ], $this->pesan());
 
-        $konsumen->update([
-            'nama'        => $request->nama,
-            'no_whatsapp' => $request->no_wa,
-            'alamat'      => $request->alamat,
-        ]);
+        // Kode konsumen tidak diubah saat edit (tetap permanen sebagai identitas).
+        // Khusus konsumen lama yang kodenya masih kosong, kode dibuat sekarang.
+        DB::transaction(function () use ($request, $konsumen) {
+            $data = [
+                'id_cabang'   => $request->id_cabang,
+                'cabang_lainnya' => $this->isLainnya($request->id_cabang) ? trim($request->cabang_lainnya) : null,
+                'nama'        => $request->nama,
+                'no_whatsapp' => $request->no_wa,
+                'alamat'      => $request->alamat,
+            ];
+
+            if (empty($konsumen->kode_konsumen)) {
+                $data['kode_konsumen'] = $this->buatKode((int) $request->id_cabang);
+            }
+
+            $konsumen->update($data);
+        });
 
         return redirect()->route('data-konsumen')->with('success', 'Data konsumen berhasil diperbarui.');
     }
@@ -84,9 +113,47 @@ class KonsumenController extends Controller
         return redirect()->route('data-konsumen')->with('success', 'Data konsumen berhasil dihapus.');
     }
 
+    /**
+     * Cek apakah cabang yang dipilih adalah "Lainnya".
+     */
+    private function isLainnya($idCabang): bool
+    {
+        return strtolower((string) DB::table('ms_cabang')->where('id_cabang', $idCabang)->value('nama_cabang')) === 'lainnya';
+    }
+
+    /**
+     * Buat kode konsumen otomatis per cabang, contoh: MGT-0001, CRB-0001.
+     */
+    private function buatKode(int $idCabang): string
+    {
+        $namaCabang = strtoupper((string) DB::table('ms_cabang')->where('id_cabang', $idCabang)->value('nama_cabang'));
+
+        $prefix = match ($namaCabang) {
+            'MAGETAN' => 'MGT',
+            'CARUBAN' => 'CRB',
+            'LAINNYA' => 'LNY',
+            default   => strtoupper(substr(preg_replace('/[^A-Z]/', '', $namaCabang) ?: 'XXX', 0, 3)),
+        };
+
+        $mulai = strlen($prefix) + 2; // posisi angka setelah "PREFIX-"
+
+        $terakhir = Konsumen::where('kode_konsumen', 'like', $prefix . '-%')
+            ->lockForUpdate()
+            ->orderByRaw('CAST(SUBSTRING(kode_konsumen, ?) AS UNSIGNED) DESC', [$mulai])
+            ->value('kode_konsumen');
+
+        $urutan = $terakhir ? ((int) substr($terakhir, $mulai - 1)) + 1 : 1;
+
+        return sprintf('%s-%04d', $prefix, $urutan);
+    }
+
     private function pesan(): array
     {
         return [
+            'id_cabang.required'     => 'Cabang wajib dipilih.',
+            'id_cabang.exists'       => 'Cabang yang dipilih tidak valid.',
+            'cabang_lainnya.required' => 'Nama cabang lainnya wajib diisi.',
+            'cabang_lainnya.max'     => 'Nama cabang lainnya maksimal 45 karakter.',
             'nama.required'          => 'Nama lengkap wajib diisi.',
             'nama.max'               => 'Nama maksimal 45 karakter.',
             'no_wa.required'         => 'Nomor WhatsApp wajib diisi.',

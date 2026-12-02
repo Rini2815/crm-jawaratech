@@ -434,7 +434,7 @@ body, html {
                 <div class="col-lg-2 col-md-3 col-sm-6 mb-2 mb-lg-0">
                     <select name="jenis_unit" class="form-control crm-form-control filter-otomatis">
                         <option value="">-- Semua Jenis --</option>
-                        @foreach(['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci'] as $j)
+                        @foreach(['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci', 'Lainnya'] as $j)
                             <option value="{{ $j }}" {{ request('jenis_unit') === $j ? 'selected' : '' }}>{{ $j }}</option>
                         @endforeach
                     </select>
@@ -505,7 +505,7 @@ body, html {
                                 @elseif($u->jenis_unit == 'Mesin Cuci')
                                     <span class="badge bg-warning text-dark">Mesin Cuci</span>
                                 @else
-                                    <span class="badge" style="background-color: #cffafe; color: #0e7490;">{{ $u->jenis_unit }}</span>
+                                    <span class="badge" style="background-color: #cffafe; color: #0e7490;">{{ $u->nama_jenis }}</span>
                                 @endif
                                 {{ $u->merek }}
                             </td>
@@ -566,10 +566,10 @@ body, html {
                 <div class="modal-body p-4 bg-white text-dark">
                     <div class="mb-3">
                         <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Pilih Konsumen Pemilik</label>
-                        <select name="konsumen_id" class="form-control py-2" data-cari="Cari nama / no. WhatsApp pelanggan..." required style="border-radius: 6px;">
+                        <select name="konsumen_id" class="form-control py-2" data-cari="Cari kode / nama / no. WhatsApp pelanggan..." required style="border-radius: 6px;">
                             <option value="" disabled selected>Pilih Konsumen...</option>
                             @foreach($konsumen as $k)
-                            <option value="{{ $k->id_konsumen }}">{{ $k->nama }} - {{ $k->no_whatsapp }}</option>
+                            <option value="{{ $k->id_konsumen }}">{{ $k->kode_konsumen ? $k->kode_konsumen . ' - ' : '' }}{{ $k->nama }} - {{ $k->no_whatsapp }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -582,12 +582,18 @@ body, html {
                                 <option value="Mesin Cuci">Mesin Cuci</option>
                                 <option value="Dispenser">Dispenser</option>
                                 <option value="Water Heater">Water Heater</option>
+                                <option value="Lainnya">Lainnya</option>
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Merek Unit</label>
                             <input type="text" name="merek" class="form-control py-2" placeholder="Contoh: Daikin, LG, Sharp" required maxlength="20" style="border-radius: 6px;">
                         </div>
+                    </div>
+                    <!-- Muncul hanya jika Jenis Unit = Lainnya -->
+                    <div class="mb-3 wrap-lainnya d-none">
+                        <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Nama Jenis Unit (Lainnya)</label>
+                        <input type="text" name="jenis_unit_lainnya" class="form-control py-2" placeholder="Contoh: Kulkas, Kipas Angin, Pompa Air" maxlength="45" style="border-radius: 6px;">
                     </div>
                     <div class="mb-3">
                         <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Model / Tipe Rinci</label>
@@ -608,8 +614,8 @@ body, html {
                     </div>
                     <div class="mb-2">
                         <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Interval Perawatan (Bulan)</label>
-                        <input type="number" name="interval_bulan" class="form-control py-2" value="6" min="1" max="60" required style="border-radius: 6px;">
-                        <small class="text-muted">Terisi otomatis sesuai jenis unit (AC 3, Dispenser/Water Heater 6, Mesin Cuci 12) dan masih bisa diubah.</small>
+                        <input type="number" name="interval_bulan" class="form-control py-2" value="0" min="0" max="60" required style="border-radius: 6px;">
+                        <small class="text-muted">Terisi otomatis sesuai jenis unit (AC 3, Dispenser/Water Heater 6, Mesin Cuci 12) dan masih bisa diubah. Untuk jenis Lainnya, isi manual.</small>
                     </div>
                 </div>
                 <div class="modal-footer px-4 py-3" style="border-top: 1px solid #e2e8f0; background-color: #f8fafc; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px;">
@@ -646,12 +652,18 @@ body, html {
                                 <option value="Mesin Cuci" {{ $u->jenis_unit == 'Mesin Cuci' ? 'selected' : '' }}>Mesin Cuci</option>
                                 <option value="Dispenser" {{ $u->jenis_unit == 'Dispenser' ? 'selected' : '' }}>Dispenser</option>
                                 <option value="Water Heater" {{ $u->jenis_unit == 'Water Heater' ? 'selected' : '' }}>Water Heater</option>
+                                <option value="Lainnya" {{ $u->jenis_unit == 'Lainnya' ? 'selected' : '' }}>Lainnya</option>
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Merek Unit</label>
                             <input type="text" name="merek" class="form-control py-2" value="{{ $u->merek }}" required maxlength="20" style="border-radius: 6px;">
                         </div>
+                    </div>
+                    <!-- Muncul hanya jika Jenis Unit = Lainnya -->
+                    <div class="mb-3 wrap-lainnya {{ $u->jenis_unit == 'Lainnya' ? '' : 'd-none' }}">
+                        <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Nama Jenis Unit (Lainnya)</label>
+                        <input type="text" name="jenis_unit_lainnya" class="form-control py-2" value="{{ $u->jenis_unit_lainnya }}" placeholder="Contoh: Kulkas, Kipas Angin, Pompa Air" maxlength="45" style="border-radius: 6px;">
                     </div>
                     <div class="mb-3">
                         <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Model / Tipe Rinci</label>
@@ -672,8 +684,8 @@ body, html {
                     </div>
                     <div class="mb-2">
                         <label class="text-dark" style="font-size: 0.875rem; font-weight: 600;">Interval Perawatan (Bulan)</label>
-                        <input type="number" name="interval_bulan" class="form-control py-2" value="{{ $u->interval_bulan }}" min="1" max="60" required style="border-radius: 6px;">
-                        <small class="text-muted">Terisi otomatis sesuai jenis unit (AC 3, Dispenser/Water Heater 6, Mesin Cuci 12) dan masih bisa diubah.</small>
+                        <input type="number" name="interval_bulan" class="form-control py-2" value="{{ $u->interval_bulan }}" min="0" max="60" required style="border-radius: 6px;">
+                        <small class="text-muted">Terisi otomatis sesuai jenis unit (AC 3, Dispenser/Water Heater 6, Mesin Cuci 12) dan masih bisa diubah. Untuk jenis Lainnya, isi manual.</small>
                     </div>
                 </div>
                 <div class="modal-footer px-4 py-3" style="border-top: 1px solid #e2e8f0; background-color: #f8fafc; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px;">
@@ -957,19 +969,41 @@ $(document).ready(function(){
 </script>
 
 <script>
-// Interval perawatan terisi otomatis saat jenis unit dipilih (masih bisa diubah manual sesudahnya).
-// AC = 3 bulan, Dispenser & Water Heater = 6 bulan, Mesin Cuci = 12 bulan (sesuai analisis kebutuhan).
+// Saat jenis unit dipilih:
+// - Interval perawatan terisi otomatis (masih bisa diubah manual sesudahnya).
+//   AC = 3 bulan, Dispenser & Water Heater = 6 bulan, Mesin Cuci = 12 bulan (sesuai analisis kebutuhan).
+// - Jika memilih "Lainnya": muncul kolom nama jenis manual, dan interval diisi manual (kembali ke 0).
 document.addEventListener('DOMContentLoaded', function () {
     var intervalDefault = { 'AC': 3, 'Dispenser': 6, 'Water Heater': 6, 'Mesin Cuci': 12 };
 
-    document.querySelectorAll('select[name="jenis_unit"]').forEach(function (sel) {
-        sel.addEventListener('change', function () {
-            var form  = sel.closest('form');
-            var input = form ? form.querySelector('input[name="interval_bulan"]') : null;
-            if (input && intervalDefault[sel.value]) {
+    function aturForm(sel, dariPilihan) {
+        var form  = sel.closest('form');
+        if (!form) return;
+        var input = form.querySelector('input[name="interval_bulan"]');
+        var wrap  = form.querySelector('.wrap-lainnya');
+        var lain  = form.querySelector('input[name="jenis_unit_lainnya"]');
+        var lainnya = sel.value === 'Lainnya';
+
+        if (wrap) wrap.classList.toggle('d-none', !lainnya);
+        if (lain) {
+            lain.required = lainnya;
+            if (!lainnya) lain.value = '';
+        }
+
+        if (dariPilihan && input) {
+            if (lainnya) {
+                input.value = 0;
+                if (lain) lain.focus();
+            } else if (intervalDefault[sel.value]) {
                 input.value = intervalDefault[sel.value];
             }
-        });
+        }
+    }
+
+    document.querySelectorAll('select[name="jenis_unit"]').forEach(function (sel) {
+        if (sel.classList.contains('filter-otomatis')) return; // dropdown filter tidak ikut
+        sel.addEventListener('change', function () { aturForm(sel, true); });
+        aturForm(sel, false); // kondisi awal (mis. saat membuka modal edit unit "Lainnya")
     });
 });
 </script>

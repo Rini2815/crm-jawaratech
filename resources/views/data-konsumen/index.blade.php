@@ -20,6 +20,22 @@ body, html {
     background: #ffffff !important;
 }
 
+/* Kolom pencarian & filter */
+.crm-form-control {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #0f172a;
+    background-color: #ffffff;
+}
+.crm-form-control:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.25);
+    outline: none;
+}
+
 /* Style Kartu Statistik Ringkasan */
 .stat-card {
     border-radius: 12px;
@@ -248,24 +264,81 @@ body, html {
                 <i class="fas fa-user-plus mr-1 me-1"></i> Tambah Konsumen
             </button>
         </div>
+
+        <!-- Bar Pencarian, Filter Cabang & Urutan (otomatis: tanpa tombol terapkan) -->
+        <div class="card-body border-bottom bg-white py-3 px-4">
+            <div id="formFilterKonsumen" class="row align-items-center">
+                <div class="col-lg-5 col-md-12 mb-2 mb-lg-0">
+                    <div class="input-group">
+                        <div class="input-group-prepend input-group-text bg-white border-right-0 border-end-0 text-muted" style="border-radius: 6px 0 0 6px; border-color: #cbd5e1;">
+                            <i class="fas fa-search"></i>
+                        </div>
+                        <input type="text" id="inputCariKonsumen" class="form-control crm-form-control border-left-0 border-start-0" placeholder="Cari kode, nama, WhatsApp, atau alamat..." autocomplete="off" style="border-radius: 0 6px 6px 0;">
+                    </div>
+                </div>
+
+                <!-- Filter cabang -->
+                <div class="col-lg-3 col-md-5 col-sm-6 mb-2 mb-lg-0">
+                    <select id="filterCabangKonsumen" class="form-control crm-form-control">
+                        <option value="">-- Semua Cabang --</option>
+                        <option value="magetan">Magetan</option>
+                        <option value="caruban">Caruban</option>
+                        <option value="lainnya">Lainnya</option>
+                    </select>
+                </div>
+
+                <!-- Urutan -->
+                <div class="col-lg-3 col-md-5 col-sm-6 mb-2 mb-lg-0">
+                    <select id="urutKonsumen" class="form-control crm-form-control">
+                        <option value="">Urutkan: Bawaan</option>
+                        <option value="terbaru">Urutkan: Terbaru</option>
+                        <option value="terlama">Urutkan: Terlama</option>
+                        <option value="abjad">Urutkan: Abjad A-Z</option>
+                        <option value="abjad_desc">Urutkan: Abjad Z-A</option>
+                        <option value="unit_terbanyak">Urutkan: Unit Terbanyak</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-1 col-md-2 col-sm-12 d-flex">
+                    <button type="button" id="resetFilterKonsumen" class="btn btn-light shadow-sm" style="display: none; font-weight: 600; border-radius: 6px; border: 1px solid #cbd5e1;" title="Reset filter"><i class="fas fa-undo"></i></button>
+                </div>
+            </div>
+        </div>
+
         <div class="card-body p-4 bg-white">
             <div class="table-responsive">
                 <table class="table table-hover table-bordered align-middle mb-0 super-thick-table">
                     <thead class="crm-table-header text-uppercase text-center fs-7">
                         <tr>
-                            <th class="py-3 text-white text-center" style="width: 6%;">NO</th>
-                            <th class="py-3 text-white text-center" style="width: 22%;">NAMA KONSUMEN</th>
-                            <th class="py-3 text-white text-center" style="width: 22%;">NOMOR WHATSAPP</th>
-                            <th class="py-3 text-white text-center" style="width: 25%;">ALAMAT DOMISILI</th>
-                            <th class="py-3 text-white text-center" style="width: 12%;">JUMLAH UNIT</th>
-                            <th class="py-3 text-white text-center" style="width: 13%; min-width: 100px;">AKSI</th>
+                            <th class="py-3 text-white text-center" style="width: 5%;">NO</th>
+                            <th class="py-3 text-white text-center" style="width: 11%;">KODE</th>
+                            <th class="py-3 text-white text-center" style="width: 18%;">NAMA KONSUMEN</th>
+                            <th class="py-3 text-white text-center" style="width: 10%;">CABANG</th>
+                            <th class="py-3 text-white text-center" style="width: 16%;">NOMOR WHATSAPP</th>
+                            <th class="py-3 text-white text-center" style="width: 18%;">ALAMAT DOMISILI</th>
+                            <th class="py-3 text-white text-center" style="width: 10%;">JUMLAH UNIT</th>
+                            <th class="py-3 text-white text-center" style="width: 12%; min-width: 100px;">AKSI</th>
                         </tr>
                     </thead>
-                    <tbody style="font-weight: 500;">
+                    <tbody id="tbodyKonsumen" style="font-weight: 500;">
                         @forelse($konsumen as $k)
-                        <tr>
+                        <tr class="baris-konsumen"
+                            data-urutan="{{ $loop->index }}"
+                            data-id="{{ $k->id_konsumen }}"
+                            data-nama="{{ mb_strtolower($k->nama) }}"
+                            data-cabang="{{ strtolower($k->nama_cabang ?? '') }}"
+                            data-unit="{{ (int) $k->unit_count }}"
+                            data-cari="{{ mb_strtolower(($k->kode_konsumen ?? '') . ' ' . $k->nama . ' ' . ($k->nama_cabang ?? '') . ' ' . ($k->cabang_lainnya ?? '') . ' ' . $k->no_whatsapp . ' ' . $k->alamat) }}">
                             <td class="px-4 py-3 text-secondary text-center fw-bold">{{ $loop->iteration }}</td>
+                            <td class="py-3 text-center fw-bold text-dark" style="white-space: nowrap;">{{ $k->kode_konsumen ?? '-' }}</td>
                             <td class="py-3 text-dark fw-bold">{{ $k->nama }}</td>
+                            <td class="py-3 text-center">
+                                @if($k->nama_cabang)
+                                    <span class="badge {{ strtolower($k->nama_cabang) === 'magetan' ? 'bg-info' : (strtolower($k->nama_cabang) === 'caruban' ? 'bg-warning text-dark' : 'bg-secondary') }} text-white px-2 py-1">{{ strtolower($k->nama_cabang) === 'lainnya' && $k->cabang_lainnya ? $k->cabang_lainnya : $k->nama_cabang }}</span>
+                                @else
+                                    <span class="text-muted">-</span>
+                                @endif
+                            </td>
                             <td class="py-3 text-success fw-semibold"><i class="fab fa-whatsapp"></i> {{ $k->no_whatsapp }}</td>
                             <td class="py-3 text-secondary">{{ $k->alamat }}</td>
                             <td class="py-3 text-center"><span class="badge bg-primary text-white px-2 py-1">{{ $k->unit_count }} Unit</span></td>
@@ -287,9 +360,14 @@ body, html {
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-4">Belum ada data konsumen yang terdaftar.</td>
+                            <td colspan="8" class="text-center text-muted py-4">Belum ada data konsumen yang terdaftar.</td>
                         </tr>
                         @endforelse
+
+                        <!-- Muncul jika pencarian / filter tidak menemukan data -->
+                        <tr id="barisTidakCocok" style="display: none;">
+                            <td colspan="8" class="text-center text-muted py-4">Tidak ada data konsumen yang cocok dengan pencarian / filter.</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -331,6 +409,88 @@ $(document).ready(function(){
         $(".alert-success").fadeOut(500, function() { $(this).remove(); });
     }, 4000);
 });
+</script>
+
+<!-- Pencarian, filter cabang & urutan (otomatis, tanpa tombol terapkan) -->
+<script>
+(function () {
+    var inputCari  = document.getElementById('inputCariKonsumen');
+    var selCabang  = document.getElementById('filterCabangKonsumen');
+    var selUrut    = document.getElementById('urutKonsumen');
+    var btnReset   = document.getElementById('resetFilterKonsumen');
+    var tbody      = document.getElementById('tbodyKonsumen');
+    var barisKosong = document.getElementById('barisTidakCocok');
+    if (!inputCari || !selCabang || !selUrut || !tbody) return;
+
+    var baris = Array.prototype.slice.call(tbody.querySelectorAll('tr.baris-konsumen'));
+
+    function angka(el, nama) { return parseInt(el.getAttribute(nama), 10) || 0; }
+
+    function terapkan() {
+        var kata  = inputCari.value.trim().toLowerCase();
+        var cab   = selCabang.value;
+        var urut  = selUrut.value;
+
+        // 1) Urutkan semua baris (baris yang disembunyikan ikut diurutkan agar konsisten)
+        var terurut = baris.slice().sort(function (a, b) {
+            switch (urut) {
+                case 'terbaru':
+                    return angka(b, 'data-id') - angka(a, 'data-id');
+                case 'terlama':
+                    return angka(a, 'data-id') - angka(b, 'data-id');
+                case 'abjad':
+                    return a.getAttribute('data-nama').localeCompare(b.getAttribute('data-nama'), 'id');
+                case 'abjad_desc':
+                    return b.getAttribute('data-nama').localeCompare(a.getAttribute('data-nama'), 'id');
+                case 'unit_terbanyak':
+                    return (angka(b, 'data-unit') - angka(a, 'data-unit')) ||
+                           (angka(a, 'data-urutan') - angka(b, 'data-urutan'));
+                default: // urutan bawaan dari server
+                    return angka(a, 'data-urutan') - angka(b, 'data-urutan');
+            }
+        });
+
+        // 2) Susun ulang di tabel, tampilkan yang cocok, lalu nomori ulang
+        var nomor = 0;
+        terurut.forEach(function (tr) {
+            var cocokCari  = !kata || tr.getAttribute('data-cari').indexOf(kata) !== -1;
+            var cocokCabang = !cab || tr.getAttribute('data-cabang') === cab;
+            var tampil = cocokCari && cocokCabang;
+
+            tr.style.display = tampil ? '' : 'none';
+            tbody.insertBefore(tr, barisKosong);
+
+            if (tampil) {
+                nomor++;
+                var selNo = tr.querySelector('td');
+                if (selNo) selNo.textContent = nomor;
+            }
+        });
+
+        // 3) Pesan "tidak ada yang cocok" (hanya jika memang ada data di tabel)
+        if (barisKosong) {
+            barisKosong.style.display = (baris.length > 0 && nomor === 0) ? '' : 'none';
+        }
+
+        // 4) Tombol reset muncul jika ada pencarian / filter / urutan aktif
+        if (btnReset) {
+            btnReset.style.display = (kata || cab || urut) ? '' : 'none';
+        }
+    }
+
+    inputCari.addEventListener('input', terapkan);
+    selCabang.addEventListener('change', terapkan);
+    selUrut.addEventListener('change', terapkan);
+
+    if (btnReset) {
+        btnReset.addEventListener('click', function () {
+            inputCari.value = '';
+            selCabang.value = '';
+            selUrut.value = '';
+            terapkan();
+        });
+    }
+})();
 </script>
 
 <!-- Script modal konfirmasi hapus (JavaScript biasa, tidak bergantung Bootstrap/jQuery) -->

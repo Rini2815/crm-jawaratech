@@ -1,4 +1,5 @@
 <?php
+// FILE INI: app/Http/Controllers/RegistrasiController.php (menu Registrasi Servis)
 
 namespace App\Http\Controllers;
 
@@ -10,20 +11,25 @@ use App\Models\Teknisi;
 use App\Models\Unit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Registrasi + Closing dalam satu form (sesuai sketsa klien).
- * - tr_servis        : header (pelanggan, tanggal, diskon, grand total, pembayaran)
+ * - tr_servis        : satu NOTA (pelanggan, tanggal, diskon, grand total, pembayaran, invoice)
  * - tr_servis_unit   : satu baris per unit (keluhan, status, garansi, perkiraan selesai)
  * - tr_servis_detail : baris Jasa / Sparepart / Transport per unit
+ *
+ * Satu pelanggan boleh membawa beberapa unit dalam satu form. Tiap unit memilih "Masuk Nota":
+ * - nota SAMA   -> unit digabung dalam satu tiket/nota (invoice terbit saat semua unit di nota itu Selesai)
+ * - nota BEDA   -> dipecah menjadi tiket/nota terpisah (invoice terbit sendiri-sendiri)
+ * Closing bareng atau tidak diatur lewat status tiap unit (Pending / Selesai).
  */
 class RegistrasiController extends Controller
 {
     private const JENIS_UNIT   = ['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci', 'Lainnya'];
-    private const KELENGKAPAN  = ['Unit Utama', 'Remote AC/TV', 'Kabel Power', 'Adaptor'];
     private const GARANSI      = [0, 7, 14, 30, 60];
     private const METODE       = ['Tunai', 'QRIS/Transfer'];
     private const STATUS_BAYAR = ['Belum Lunas', 'DP', 'Lunas'];
@@ -83,6 +89,15 @@ class RegistrasiController extends Controller
 
         $tiket = $query->get();
 
+        // Status tiket tidak disimpan di database: dihitung dari unitnya.
+        // Selesai bila semua unit Selesai, selain itu Pending (hanya di memori, dipakai kolom STATUS di tabel).
+        $tiket->each(function ($t) {
+            $t->setAttribute(
+                'status',
+                ($t->units->isNotEmpty() && $t->units->every(fn ($su) => $su->status === 'Selesai')) ? 'Selesai' : 'Pending'
+            );
+        });
+
         // Kartu statistik: dihitung dari seluruh data (tidak terpengaruh filter)
         $tiketAktif   = Servis::whereHas('units', fn ($q) => $q->where('status', 'Pending'))->count();
         $tiketProses  = ServisUnit::where('status', 'Pending')->count();   // unit Pending
@@ -98,7 +113,13 @@ class RegistrasiController extends Controller
             'cabang'         => Cabang::orderBy('id_cabang')->get(),
             'unitSibuk'      => ServisUnit::where('status', 'Pending')->pluck('id_unit')->all(),
             'jenisUnit'      => self::JENIS_UNIT,
-            'kelengkapanList'=> self::KELENGKAPAN,
+            // tanggal closing tiap unit yang sudah Selesai (dipakai form ubah & daftar)
+            'tglSelesai'     => DB::table('tr_riwayat_status')
+                                    ->where('status_baru', 'Selesai')
+                                    ->selectRaw('id_servis_unit, MAX(created_at) as tgl')
+                                    ->groupBy('id_servis_unit')
+                                    ->pluck('tgl', 'id_servis_unit')
+                                    ->all(),
             'garansiList'    => self::GARANSI,
             'noTiketBerikut' => $this->buatNoTiket(),
         ]);
@@ -112,31 +133,10 @@ class RegistrasiController extends Controller
             return back()->withErrors($e->errors())->withInput()->with('_modal', 'tambah');
         }
 
-        $servis = DB::transaction(function () use ($data) {
-            $servis = Servis::create([
-                'id_cabang'         => $data['cabang']->id_cabang,
-                'id_konsumen'       => $data['konsumen']->id_konsumen,
-                'id_teknisi'        => $data['teknisi']->id_teknisi,
-                'no_tiket'          => $this->buatNoTiket(),
-                'tanggal_masuk'     => $data['tgl_masuk']->toDateString(),
-                'diskon'            => 0,
-                'total_bayar'       => 0,
-                'status_pembayaran' => 'Belum Lunas',
-                'jumlah_dp'         => 0,
-                'jumlah_pelunasan'  => 0,
-            ]);
+        $daftar = DB::transaction(fn () => $this->simpanSemua(null, $data));
 
-            $this->simpan($servis, $data);
-
-            return $servis->fresh();
-        });
-
-        $pesan = "Tiket {$servis->no_tiket} berhasil didaftarkan.";
-        if ($servis->no_invoice) {
-            $pesan .= " Invoice {$servis->no_invoice} otomatis dibuat karena semua unit berstatus Selesai.";
-        }
-
-        return redirect()->route('registrasi-servis.index')->with('success', $pesan);
+        return redirect()->route('registrasi-servis.index')
+            ->with('success', $this->pesanHasil($daftar, 'didaftarkan'));
     }
 
     public function update(Request $request, $id)
@@ -149,15 +149,10 @@ class RegistrasiController extends Controller
             return back()->withErrors($e->errors())->withInput()->with('_modal', 'edit-' . $id);
         }
 
-        DB::transaction(fn () => $this->simpan($servis, $data));
+        $daftar = DB::transaction(fn () => $this->simpanSemua($servis, $data));
 
-        $servis = $servis->fresh();
-        $pesan  = "Tiket {$servis->no_tiket} berhasil diperbarui.";
-        if ($servis->no_invoice) {
-            $pesan .= " Invoice: {$servis->no_invoice}.";
-        }
-
-        return redirect()->route('registrasi-servis.index')->with('success', $pesan);
+        return redirect()->route('registrasi-servis.index')
+            ->with('success', $this->pesanHasil($daftar, 'diperbarui'));
     }
 
     /**
@@ -204,7 +199,8 @@ class RegistrasiController extends Controller
 
     /**
      * Validasi form gabungan. Mengembalikan data yang sudah dinormalisasi
-     * (objek Konsumen, Teknisi, Cabang, tanggal Carbon, daftar unit + rincian biaya).
+     * (objek Konsumen, Teknisi, Cabang, tanggal Carbon, daftar unit, dan daftar NOTA
+     * beserta diskon/total/pembayarannya masing-masing).
      */
     private function validasi(Request $request, ?Servis $servis): array
     {
@@ -214,7 +210,7 @@ class RegistrasiController extends Controller
 
         $konsumen = Konsumen::findOrFail($v['konsumen_id']);
         $teknisi  = Teknisi::where('nama_teknisi', trim($v['teknisi']))->firstOrFail();
-        $tglMasuk = Carbon::createFromFormat('d-m-Y', $v['tgl_masuk'])->startOfDay();
+        $tglMasuk = Carbon::createFromFormat('Y-m-d', $v['tgl_masuk'])->startOfDay();
 
         // ---- Cabang: pilihan form, kalau kosong ikut akun login, lalu cabang pertama ----
         $cabang = !empty($v['id_cabang']) ? Cabang::find($v['id_cabang']) : null;
@@ -238,7 +234,6 @@ class RegistrasiController extends Controller
         // ---- Unit & rincian biaya ----
         $units       = [];
         $dipakaiUnit = [];
-        $subtotal    = 0;
 
         foreach (array_values($v['units']) as $i => $u) {
             $no     = 'Unit ' . ($i + 1);
@@ -292,21 +287,20 @@ class RegistrasiController extends Controller
                 }
             }
 
-            // Perkiraan selesai tidak boleh sebelum tanggal service
-            $perkiraan = !empty($u['perkiraan_selesai'])
-                ? Carbon::createFromFormat('d-m-Y', $u['perkiraan_selesai'])->startOfDay()
+            // Tanggal closing: tidak boleh sebelum tanggal service, dan unit Selesai tidak boleh closing di masa depan
+            $tglClosingInput = !empty($u['tgl_closing'])
+                ? Carbon::createFromFormat('Y-m-d', $u['tgl_closing'])->startOfDay()
                 : null;
 
-            if ($perkiraan && $perkiraan->lt($tglMasuk)) {
-                $err["units.$i.perkiraan_selesai"] = "$no: perkiraan selesai tidak boleh sebelum tanggal service.";
+            if ($tglClosingInput && $tglClosingInput->lt($tglMasuk)) {
+                $err["units.$i.tgl_closing"] = "$no: tanggal closing tidak boleh sebelum tanggal service.";
+            } elseif ($tglClosingInput && $status === 'Selesai' && $tglClosingInput->gt(now()->endOfDay())) {
+                $err["units.$i.tgl_closing"] = "$no: tanggal closing tidak boleh melebihi hari ini.";
             }
 
-            // Kelengkapan (kolom varchar(45))
-            $pilih = array_values(array_intersect(self::KELENGKAPAN, (array) ($u['kelengkapan'] ?? [])));
-            $kelengkapan = $pilih ? mb_substr(implode(', ', $pilih), 0, 45) : null;
-
             // Baris biaya: baris kosong dibuang
-            $items = [];
+            $items   = [];
+            $subUnit = 0;
             foreach ((array) ($u['items'] ?? []) as $it) {
                 $uraian = trim((string) ($it['uraian'] ?? ''));
                 $harga  = (int) ($it['harga'] ?? 0);
@@ -325,8 +319,8 @@ class RegistrasiController extends Controller
                     $err["units.$i.items"] = "$no: nilai salah satu baris biaya terlalu besar.";
                 }
 
-                $items[]   = ['jenis' => $it['jenis'], 'uraian' => $uraian, 'qty' => $qty, 'harga' => $harga, 'subtotal' => $sub];
-                $subtotal += $sub;
+                $items[]  = ['jenis' => $it['jenis'], 'uraian' => $uraian, 'qty' => $qty, 'harga' => $harga, 'subtotal' => $sub];
+                $subUnit += $sub;
             }
 
             $units[] = [
@@ -334,34 +328,66 @@ class RegistrasiController extends Controller
                 'id_unit'        => (string) $u['id_unit'] === 'baru' ? 'baru' : (int) $u['id_unit'],
                 'baru'           => $baru,
                 'keluhan'        => trim($u['keluhan']),
-                'kelengkapan'    => $kelengkapan,
-                'perkiraan'      => $perkiraan,
+                'tgl_closing'    => $tglClosingInput,
                 'status'         => $status,
                 'garansi'        => (int) ($u['garansi_hari'] ?? 0),
+                'nota'           => (int) $u['nota'],
                 'items'          => $items,
+                'subtotal'       => $subUnit,
             ];
         }
 
-        // ---- Diskon, total, pembayaran ----
-        $diskon = (int) ($v['diskon'] ?? 0);
-        $total  = $subtotal - $diskon;
-
-        if ($diskon > $subtotal) {
-            $err['diskon'] = 'Diskon tidak boleh melebihi total biaya.';
-            $total = 0;
+        // ---- Kelompokkan unit per NOTA, lalu cek diskon, total, dan pembayaran tiap nota ----
+        $kelompok = [];
+        foreach ($units as $un) {
+            $kelompok[$un['nota']][] = $un;
         }
-        if ($subtotal > self::BATAS_RUPIAH) {
-            $err['units'] = 'Total biaya terlalu besar.';
-        }
+        ksort($kelompok);
 
-        $statusBayar = $v['status_pembayaran'];
-        $dp          = (int) ($v['jumlah_dp'] ?? 0);
+        $banyakNota = count($kelompok);
+        $groups     = [];
 
-        if (in_array($statusBayar, ['DP', 'Lunas'], true) && empty($v['metode_pembayaran'])) {
-            $err['metode_pembayaran'] = 'Metode bayar wajib dipilih jika status bayar DP atau Lunas.';
-        }
-        if ($statusBayar === 'DP' && ($dp < 1 || $dp >= $total)) {
-            $err['jumlah_dp'] = 'Jumlah DP harus lebih dari 0 dan kurang dari grand total (Rp ' . number_format(max($total, 0), 0, ',', '.') . ').';
+        foreach ($kelompok as $k => $anggota) {
+            $awal = $banyakNota > 1 ? "Nota $k: " : '';
+            $cfg  = $v['notas'][$k] ?? null;
+
+            if (!$cfg) {
+                $err["notas.$k"] = "{$awal}data pembayaran belum lengkap.";
+                continue;
+            }
+
+            $subtotal = array_sum(array_column($anggota, 'subtotal'));
+            $diskon   = (int) ($cfg['diskon'] ?? 0);
+            $total    = $subtotal - $diskon;
+
+            if ($diskon > $subtotal) {
+                $err["notas.$k.diskon"] = "{$awal}diskon tidak boleh melebihi total biaya.";
+                $total = 0;
+            }
+            if ($subtotal > self::BATAS_RUPIAH) {
+                $err["notas.$k.units"] = "{$awal}total biaya terlalu besar.";
+            }
+
+            $statusBayar = $cfg['status_pembayaran'];
+            $dp          = (int) ($cfg['jumlah_dp'] ?? 0);
+            $metode      = !empty($cfg['metode_pembayaran']) ? $cfg['metode_pembayaran'] : null;
+
+            if (in_array($statusBayar, ['DP', 'Lunas'], true) && !$metode) {
+                $err["notas.$k.metode_pembayaran"] = "{$awal}metode bayar wajib dipilih jika status bayar DP atau Lunas.";
+            }
+            if ($statusBayar === 'DP' && ($dp < 1 || $dp >= $total)) {
+                $err["notas.$k.jumlah_dp"] = "{$awal}jumlah DP harus lebih dari 0 dan kurang dari grand total (Rp " . number_format(max($total, 0), 0, ',', '.') . ').';
+            }
+
+            $groups[$k] = [
+                'units'        => $anggota,
+                'subtotal'     => $subtotal,
+                'diskon'       => $diskon,
+                'total'        => $total,
+                'metode'       => $metode,
+                'status_bayar' => $statusBayar,
+                'jumlah_dp'    => $dp,
+            ];
         }
 
         if ($err) {
@@ -375,12 +401,7 @@ class RegistrasiController extends Controller
             'cabang_lainnya' => $cabangLainnya,
             'tgl_masuk'      => $tglMasuk,
             'units'          => $units,
-            'diskon'         => $diskon,
-            'subtotal'       => $subtotal,
-            'total'          => $total,
-            'metode'         => $v['metode_pembayaran'] ?? null,
-            'status_bayar'   => $statusBayar,
-            'jumlah_dp'      => $dp,
+            'groups'         => $groups,
         ];
     }
 
@@ -389,44 +410,123 @@ class RegistrasiController extends Controller
     // =====================================================================
 
     /**
-     * Simpan header, unit, rincian biaya, riwayat status, Happy Call, dan invoice.
-     * Dipakai bersama oleh store() dan update(); harus dipanggil di dalam transaksi.
+     * Simpan semua nota dari satu form. Harus dipanggil di dalam transaksi.
+     *
+     * - Tambah baru : tiap nota menjadi satu tiket (tr_servis) sendiri.
+     * - Ubah        : tiket yang sedang diedit memegang nota yang berisi unit-unit lamanya;
+     *                 nota lain (hasil pemisahan) dibuatkan tiket baru dan unitnya dipindahkan.
+     *
+     * @return Servis[] daftar tiket hasil simpan
      */
-    private function simpan(Servis $servis, array $d): void
+    private function simpanSemua(?Servis $servis, array $d): array
     {
-        $lama      = ServisUnit::where('id_servis', $servis->id_servis)->get()->keyBy('id_servis_unit');
-        $dipakai   = [];
-        $semuaSelesai = true;
+        $lama = $servis
+            ? ServisUnit::where('id_servis', $servis->id_servis)->get()->keyBy('id_servis_unit')
+            : collect();
 
-        foreach ($d['units'] as $u) {
+        $kunci      = array_keys($d['groups']);      // nomor nota, sudah terurut
+        $kunciUtama = $kunci[0];
+
+        // Tiket yang sedang diedit memegang nota yang berisi unit lamanya
+        if ($servis) {
+            foreach ($d['units'] as $u) {
+                if ($u['id_servis_unit'] && $lama->has($u['id_servis_unit'])) {
+                    $kunciUtama = $u['nota'];
+                    break;
+                }
+            }
+        }
+
+        $urutan  = array_merge([$kunciUtama], array_values(array_diff($kunci, [$kunciUtama])));
+        $dipakai = [];
+        $hasil   = [];
+
+        foreach ($urutan as $k) {
+            if ($servis && $k === $kunciUtama) {
+                $tiket = $servis;
+            } else {
+                $tiket = Servis::create([
+                    'id_cabang'         => $d['cabang']->id_cabang,
+                    'id_konsumen'       => $d['konsumen']->id_konsumen,
+                    'id_teknisi'        => $d['teknisi']->id_teknisi,
+                    'no_tiket'          => $this->buatNoTiket(),
+                    'tanggal_masuk'     => $d['tgl_masuk']->toDateString(),
+                    'diskon'            => 0,
+                    'total_bayar'       => 0,
+                    'status_pembayaran' => 'Belum Lunas',
+                    'jumlah_dp'         => 0,
+                    'jumlah_pelunasan'  => 0,
+                ]);
+            }
+
+            $this->simpanNota($tiket, $d, $d['groups'][$k], $lama, $dipakai);
+
+            $hasil[] = $tiket->fresh();
+        }
+
+        // Unit yang dihapus dari form ikut dihapus (rincian & riwayatnya ikut cascade)
+        $hapus = $lama->keys()->diff($dipakai)->all();
+        if ($hapus) {
+            ServisUnit::whereIn('id_servis_unit', $hapus)->delete();
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Simpan satu nota: unit, rincian biaya, riwayat status, Happy Call, header, dan invoice.
+     */
+    private function simpanNota(Servis $servis, array $d, array $g, Collection $lama, array &$dipakai): void
+    {
+        $semuaSelesai = true;
+        $tglTerakhir  = null;   // tanggal closing paling akhir di nota ini (dipakai untuk nomor invoice)
+
+        foreach ($g['units'] as $u) {
             // 1. Unit master (buat baru bila dipilih "Unit baru")
             if ($u['id_unit'] === 'baru') {
-                $unit = Unit::create(array_merge($u['baru'], ['id_konsumen' => $d['konsumen']->id_konsumen]));
+                $unit   = Unit::create(array_merge($u['baru'], ['id_konsumen' => $d['konsumen']->id_konsumen]));
                 $idUnit = $unit->id_unit;
             } else {
                 $idUnit = $u['id_unit'];
             }
 
-            // 2. Baris unit servis (ubah yang lama atau buat baru)
+            // 2. Baris unit servis (ubah yang lama / pindahkan ke tiket ini / buat baru)
             $row        = ($u['id_servis_unit'] && $lama->has($u['id_servis_unit'])) ? $lama->get($u['id_servis_unit']) : null;
             $statusLama = $row?->status;
             $statusBaru = $u['status'];
 
-            // Tanggal closing unit: tetap memakai yang lama kalau sudah Selesai sebelumnya
+            // Tanggal closing unit: memakai tanggal yang dipilih di form; kosong = hari ini.
+            // Unit yang sudah Selesai dan tanggalnya tidak diubah tetap memakai tanggal lama.
             $tglClosing = null;
+            $tglDiubah  = false;
             if ($statusBaru === 'Selesai') {
-                $tglClosing = ($row && $statusLama === 'Selesai') ? $this->tanggalSelesai($row) : null;
-                $tglClosing = $tglClosing ?: now();
+                $tglPilih = $u['tgl_closing'];
+
+                if ($row && $statusLama === 'Selesai') {
+                    $tglClosing = $this->tanggalSelesai($row) ?: now();
+
+                    if ($tglPilih && !$tglClosing->isSameDay($tglPilih)) {
+                        $tglClosing = $tglPilih->copy()->setTimeFrom(now());
+                        $tglDiubah  = true;
+                    }
+                } else {
+                    $tglClosing = $tglPilih ? $tglPilih->copy()->setTimeFrom(now()) : now();
+                }
+
+                if (!$tglTerakhir || $tglClosing->gt($tglTerakhir)) {
+                    $tglTerakhir = $tglClosing->copy();
+                }
             } else {
                 $semuaSelesai = false;
             }
 
             $atribut = [
+                'id_servis'                => $servis->id_servis,
                 'id_unit'                  => $idUnit,
                 'keluhan'                  => $u['keluhan'],
-                'kelengkapan'              => $u['kelengkapan'],
                 'status'                   => $statusBaru,
-                'tanggal_estimasi_selesai' => $u['perkiraan']?->toDateString(),
+                // kolom ini menyimpan tanggal closing (unit Selesai) atau rencana closing (unit Pending)
+                'tanggal_estimasi_selesai' => $statusBaru === 'Selesai' ? $tglClosing->toDateString() : $u['tgl_closing']?->toDateString(),
                 'masa_garansi_hari'        => $u['garansi'],
                 'garansi_berakhir'         => ($statusBaru === 'Selesai' && $u['garansi'] > 0)
                                                 ? $tglClosing->copy()->addDays($u['garansi'])->toDateString()
@@ -436,7 +536,7 @@ class RegistrasiController extends Controller
             if ($row) {
                 $row->update($atribut);
             } else {
-                $row = ServisUnit::create(array_merge($atribut, ['id_servis' => $servis->id_servis]));
+                $row = ServisUnit::create($atribut);
             }
 
             // 3. Riwayat status (dipakai Laporan, Jadwal Perawatan, dan tanggal closing)
@@ -455,6 +555,22 @@ class RegistrasiController extends Controller
                     'catatan'        => $catatan,
                     'created_at'     => $statusBaru === 'Selesai' ? $tglClosing : now(),
                 ]);
+            }
+
+            // 3b. Tanggal closing diubah pada unit yang sudah Selesai: geser riwayat & jadwal Happy Call
+            if ($tglDiubah) {
+                DB::table('tr_riwayat_status')
+                    ->where('id_servis_unit', $row->id_servis_unit)
+                    ->where('status_baru', 'Selesai')
+                    ->orderByDesc('created_at')
+                    ->limit(1)
+                    ->update(['created_at' => $tglClosing]);
+
+                DB::table('tr_follow_up')
+                    ->where('id_servis_unit', $row->id_servis_unit)
+                    ->where('kategori', 'Happy Call')
+                    ->where('status', 'Belum Dihubungi')
+                    ->update(['tanggal_jadwal' => $tglClosing->copy()->addDays(3)->toDateString()]);
             }
 
             // 4. Rincian biaya unit (diganti seluruhnya mengikuti isi form)
@@ -495,14 +611,9 @@ class RegistrasiController extends Controller
             $dipakai[] = $row->id_servis_unit;
         }
 
-        // 6. Unit yang dihapus dari form ikut dihapus (rincian & riwayatnya ikut cascade)
-        $hapus = $lama->keys()->diff($dipakai)->all();
-        if ($hapus) {
-            ServisUnit::whereIn('id_servis_unit', $hapus)->delete();
-        }
-
-        // 7. Header: pelanggan, tanggal, diskon, grand total, pembayaran, invoice
-        $noInvoice = $servis->no_invoice ?: ($semuaSelesai ? $this->buatNoInvoice(now()) : null);
+        // 6. Header nota: pelanggan, tanggal, diskon, grand total, pembayaran, invoice
+        //    Invoice terbit otomatis saat SEMUA unit pada nota ini berstatus Selesai.
+        $noInvoice = $servis->no_invoice ?: ($semuaSelesai ? $this->buatNoInvoice($tglTerakhir ?: now()) : null);
 
         $servis->update(array_merge([
             'id_cabang'         => $d['cabang']->id_cabang,
@@ -510,20 +621,20 @@ class RegistrasiController extends Controller
             'id_teknisi'        => $d['teknisi']->id_teknisi,
             'tanggal_masuk'     => $d['tgl_masuk']->toDateString(),
             'cabang_lainnya'    => $d['cabang_lainnya'],
-            'diskon'            => $d['diskon'],
-            'total_bayar'       => $d['total'],
-            'metode_pembayaran' => $d['metode'],
+            'diskon'            => $g['diskon'],
+            'total_bayar'       => $g['total'],
+            'metode_pembayaran' => $g['metode'],
             'no_invoice'        => $noInvoice,
-        ], $this->kolomPembayaran($d, $servis)));
+        ], $this->kolomPembayaran($g, $servis)));
     }
 
     // Kolom pembayaran sesuai status: Belum Lunas / DP / Lunas
-    private function kolomPembayaran(array $d, Servis $s): array
+    private function kolomPembayaran(array $g, Servis $s): array
     {
-        $total = $d['total'];
+        $total = $g['total'];
         $hari  = now()->toDateString();
 
-        if ($d['status_bayar'] === 'Lunas') {
+        if ($g['status_bayar'] === 'Lunas') {
             $dp         = min((int) $s->jumlah_dp, $total);
             $sudahLunas = $s->status_pembayaran === 'Lunas' && $s->tanggal_pelunasan;
 
@@ -536,12 +647,12 @@ class RegistrasiController extends Controller
             ];
         }
 
-        if ($d['status_bayar'] === 'DP') {
+        if ($g['status_bayar'] === 'DP') {
             $sudahDp = $s->status_pembayaran === 'DP' && $s->tanggal_dp;
 
             return [
                 'status_pembayaran' => 'DP',
-                'jumlah_dp'         => $d['jumlah_dp'],
+                'jumlah_dp'         => $g['jumlah_dp'],
                 'tanggal_dp'        => $sudahDp ? $s->tanggal_dp->toDateString() : $hari,
                 'tanggal_pelunasan' => null,
                 'jumlah_pelunasan'  => 0,
@@ -566,6 +677,23 @@ class RegistrasiController extends Controller
             ->max('created_at');
 
         return $tgl ? Carbon::parse($tgl) : null;
+    }
+
+    // Pesan sukses setelah simpan (menyebut semua tiket bila nota dipisah)
+    private function pesanHasil(array $daftar, string $kata): string
+    {
+        $tiket   = collect($daftar)->pluck('no_tiket')->implode(', ');
+        $invoice = collect($daftar)->pluck('no_invoice')->filter()->implode(', ');
+
+        $pesan = count($daftar) > 1
+            ? "Tiket {$tiket} berhasil {$kata} (nota dipisah per unit)."
+            : "Tiket {$tiket} berhasil {$kata}.";
+
+        if ($invoice !== '') {
+            $pesan .= " Invoice {$invoice} otomatis terbit karena semua unit pada nota tersebut berstatus Selesai.";
+        }
+
+        return $pesan;
     }
 
     private function buatNoTiket(): string
@@ -602,18 +730,22 @@ class RegistrasiController extends Controller
     {
         return [
             'konsumen_id'       => 'required|exists:ms_konsumen,id_konsumen',
-            'tgl_masuk'         => 'required|date_format:d-m-Y',
+            'tgl_masuk'         => 'required|date_format:Y-m-d',
             'id_cabang'         => 'nullable|exists:ms_cabang,id_cabang',
             'cabang_lainnya'    => 'nullable|string|max:45',
             'teknisi'           => 'required|string|max:45|exists:ms_teknisi,nama_teknisi',
-            'diskon'            => 'nullable|integer|min:0|max:999999999',
-            'metode_pembayaran' => 'nullable|in:' . implode(',', self::METODE),
-            'status_pembayaran' => 'required|in:' . implode(',', self::STATUS_BAYAR),
-            'jumlah_dp'         => 'nullable|integer|min:0|max:999999999',
+
+            // Pembayaran per nota (kunci = nomor nota yang dipilih di tiap unit)
+            'notas'                         => 'required|array|min:1',
+            'notas.*.diskon'                => 'nullable|integer|min:0|max:999999999',
+            'notas.*.metode_pembayaran'     => 'nullable|in:' . implode(',', self::METODE),
+            'notas.*.status_pembayaran'     => 'required|in:' . implode(',', self::STATUS_BAYAR),
+            'notas.*.jumlah_dp'             => 'nullable|integer|min:0|max:999999999',
 
             'units'                       => 'required|array|min:1',
             'units.*.id_servis_unit'      => 'nullable|integer',
             'units.*.id_unit'             => 'required',
+            'units.*.nota'                => 'required|integer|min:1|max:50',
             'units.*.jenis_unit'          => 'nullable|in:' . implode(',', self::JENIS_UNIT),
             'units.*.jenis_unit_lainnya'  => 'nullable|string|max:45',
             'units.*.merek'               => 'nullable|string|max:45',
@@ -621,11 +753,9 @@ class RegistrasiController extends Controller
             'units.*.garansi_brand'       => 'nullable|string|max:45',
             'units.*.interval_bulan'      => 'nullable|integer|min:0|max:60',
             'units.*.keluhan'             => 'required|string|max:1000',
-            'units.*.perkiraan_selesai'   => 'nullable|date_format:d-m-Y',
+            'units.*.tgl_closing'         => 'nullable|date_format:Y-m-d',
             'units.*.status'              => 'required|in:Pending,Selesai',
             'units.*.garansi_hari'        => 'nullable|in:' . implode(',', self::GARANSI),
-            'units.*.kelengkapan'         => 'nullable|array',
-            'units.*.kelengkapan.*'       => 'in:' . implode(',', self::KELENGKAPAN),
             'units.*.items'               => 'nullable|array',
             'units.*.items.*.jenis'       => 'required|in:Jasa,Sparepart,Transport',
             'units.*.items.*.uraian'      => 'nullable|string|max:60',
@@ -642,12 +772,14 @@ class RegistrasiController extends Controller
             'id_cabang'                  => 'Cabang',
             'cabang_lainnya'             => 'Nama cabang',
             'teknisi'                    => 'Teknisi',
-            'diskon'                     => 'Diskon',
-            'metode_pembayaran'          => 'Metode bayar',
-            'status_pembayaran'          => 'Status bayar',
-            'jumlah_dp'                  => 'Jumlah DP',
+            'notas'                      => 'Data pembayaran',
+            'notas.*.diskon'             => 'Diskon',
+            'notas.*.metode_pembayaran'  => 'Metode bayar',
+            'notas.*.status_pembayaran'  => 'Status bayar',
+            'notas.*.jumlah_dp'          => 'Jumlah DP',
             'units'                      => 'Unit servis',
             'units.*.id_unit'            => 'Nama unit',
+            'units.*.nota'               => 'Masuk nota',
             'units.*.jenis_unit'         => 'Jenis unit',
             'units.*.jenis_unit_lainnya' => 'Nama jenis unit',
             'units.*.merek'              => 'Merek',
@@ -655,7 +787,7 @@ class RegistrasiController extends Controller
             'units.*.garansi_brand'      => 'Garansi brand',
             'units.*.interval_bulan'     => 'Interval perawatan',
             'units.*.keluhan'            => 'Keluhan unit',
-            'units.*.perkiraan_selesai'  => 'Perkiraan selesai',
+            'units.*.tgl_closing'        => 'Tanggal closing',
             'units.*.status'             => 'Status unit',
             'units.*.garansi_hari'       => 'Garansi servis',
             'units.*.items.*.uraian'     => 'Keterangan biaya',
@@ -668,7 +800,7 @@ class RegistrasiController extends Controller
     {
         return [
             'required'    => ':attribute wajib diisi.',
-            'date_format' => 'Format :attribute harus dd-mm-yyyy (contoh 05-12-2026).',
+            'date_format' => 'Format :attribute tidak valid.',
             'integer'     => ':attribute harus berupa angka bulat.',
             'exists'      => ':attribute tidak ditemukan.',
             'in'          => ':attribute tidak valid.',

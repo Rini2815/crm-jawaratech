@@ -148,12 +148,19 @@
                                     <option value="Mesin Cuci" {{ $jenis == 'Mesin Cuci' ? 'selected' : '' }}>Mesin Cuci</option>
                                     <option value="Dispenser" {{ $jenis == 'Dispenser' ? 'selected' : '' }}>Dispenser</option>
                                     <option value="Water Heater" {{ $jenis == 'Water Heater' ? 'selected' : '' }}>Water Heater</option>
+                                    <option value="Lainnya" {{ $jenis == 'Lainnya' ? 'selected' : '' }}>Lainnya</option>
                                 </select>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Merek Unit</label>
                                 <input type="text" name="merek" class="form-control" value="{{ old('merek', $unit->merek) }}" required maxlength="20" style="border-radius: 6px;">
                             </div>
+                        </div>
+
+                        <!-- Muncul hanya jika Jenis Unit = Lainnya -->
+                        <div class="mb-3 wrap-lainnya {{ $jenis == 'Lainnya' ? '' : 'd-none' }}">
+                            <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Nama Jenis Unit (Lainnya)</label>
+                            <input type="text" name="jenis_unit_lainnya" class="form-control" value="{{ old('jenis_unit_lainnya', $unit->jenis_unit_lainnya) }}" placeholder="Contoh: Kulkas, Kipas Angin, Pompa Air" maxlength="45" style="border-radius: 6px;">
                         </div>
 
                         <div class="mb-3">
@@ -178,8 +185,8 @@
 
                         <div class="mb-4">
                             <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Interval Perawatan (Bulan)</label>
-                            <input type="number" name="interval_bulan" class="form-control" value="{{ old('interval_bulan', $unit->interval_bulan) }}" min="1" max="60" required style="border-radius: 6px;">
-                            <small class="text-muted">Jarak antar jadwal perawatan rutin unit ini.</small>
+                            <input type="number" name="interval_bulan" class="form-control" value="{{ old('interval_bulan', $unit->interval_bulan) }}" min="0" max="60" required style="border-radius: 6px;">
+                            <small class="text-muted">Jarak antar jadwal perawatan rutin unit ini. Untuk jenis Lainnya, isi manual.</small>
                         </div>
 
                         <div class="d-flex justify-content-end gap-2" style="gap: 10px;">
@@ -350,5 +357,43 @@
         mulai();
     }
 })();
+</script>
+
+<script>
+// Saat jenis unit diganti:
+// - Interval perawatan terisi otomatis (AC 3, Dispenser & Water Heater 6, Mesin Cuci 12), masih bisa diubah.
+// - Jika memilih "Lainnya": muncul kolom nama jenis manual, dan interval diisi manual (kembali ke 0).
+document.addEventListener('DOMContentLoaded', function () {
+    var intervalDefault = { 'AC': 3, 'Dispenser': 6, 'Water Heater': 6, 'Mesin Cuci': 12 };
+
+    function aturForm(sel, dariPilihan) {
+        var form  = sel.closest('form');
+        if (!form) return;
+        var input = form.querySelector('input[name="interval_bulan"]');
+        var wrap  = form.querySelector('.wrap-lainnya');
+        var lain  = form.querySelector('input[name="jenis_unit_lainnya"]');
+        var lainnya = sel.value === 'Lainnya';
+
+        if (wrap) wrap.classList.toggle('d-none', !lainnya);
+        if (lain) {
+            lain.required = lainnya;
+            if (!lainnya) lain.value = '';
+        }
+
+        if (dariPilihan && input) {
+            if (lainnya) {
+                input.value = 0;
+                if (lain) lain.focus();
+            } else if (intervalDefault[sel.value]) {
+                input.value = intervalDefault[sel.value];
+            }
+        }
+    }
+
+    document.querySelectorAll('select[name="jenis_unit"]').forEach(function (sel) {
+        sel.addEventListener('change', function () { aturForm(sel, true); });
+        aturForm(sel, false);
+    });
+});
 </script>
 @endsection

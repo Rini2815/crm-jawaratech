@@ -135,10 +135,10 @@
                         
                         <div class="mb-3">
                             <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Pemilik Unit (Konsumen)</label>
-                            <select name="konsumen_id" class="form-control" data-cari="Cari nama / no. WhatsApp pelanggan..." required style="border-radius: 6px;">
+                            <select name="konsumen_id" class="form-control" data-cari="Cari kode / nama / no. WhatsApp pelanggan..." required style="border-radius: 6px;">
                                 <option value="" disabled {{ old('konsumen_id') ? '' : 'selected' }}>-- Pilih Pemilik Unit --</option>
                                 @foreach($konsumen as $k)
-                                    <option value="{{ $k->id_konsumen }}" {{ old('konsumen_id') == $k->id_konsumen ? 'selected' : '' }}>{{ $k->nama }} - {{ $k->no_whatsapp }}</option>
+                                    <option value="{{ $k->id_konsumen }}" {{ old('konsumen_id') == $k->id_konsumen ? 'selected' : '' }}>{{ $k->kode_konsumen ? $k->kode_konsumen . ' - ' : '' }}{{ $k->nama }} - {{ $k->no_whatsapp }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -152,12 +152,19 @@
                                     <option value="Mesin Cuci" {{ old('jenis_unit') == 'Mesin Cuci' ? 'selected' : '' }}>Mesin Cuci</option>
                                     <option value="Dispenser" {{ old('jenis_unit') == 'Dispenser' ? 'selected' : '' }}>Dispenser</option>
                                     <option value="Water Heater" {{ old('jenis_unit') == 'Water Heater' ? 'selected' : '' }}>Water Heater</option>
+                                    <option value="Lainnya" {{ old('jenis_unit') == 'Lainnya' ? 'selected' : '' }}>Lainnya</option>
                                 </select>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Merek Unit</label>
                                 <input type="text" name="merek" class="form-control" value="{{ old('merek') }}" placeholder="Contoh: Daikin, LG, Sharp" required maxlength="20" style="border-radius: 6px;">
                             </div>
+                        </div>
+
+                        <!-- Muncul hanya jika Jenis Unit = Lainnya -->
+                        <div class="mb-3 wrap-lainnya {{ old('jenis_unit') == 'Lainnya' ? '' : 'd-none' }}">
+                            <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Nama Jenis Unit (Lainnya)</label>
+                            <input type="text" name="jenis_unit_lainnya" class="form-control" value="{{ old('jenis_unit_lainnya') }}" placeholder="Contoh: Kulkas, Kipas Angin, Pompa Air" maxlength="45" style="border-radius: 6px;">
                         </div>
 
                         <div class="mb-3">
@@ -181,8 +188,8 @@
 
                         <div class="mb-4">
                             <label class="form-label text-dark" style="font-size: 0.875rem; font-weight: 600;">Interval Perawatan (Bulan)</label>
-                            <input type="number" name="interval_bulan" class="form-control" value="{{ old('interval_bulan', 6) }}" min="1" max="60" required style="border-radius: 6px;">
-                            <small class="text-muted">Jarak antar jadwal perawatan rutin unit ini.</small>
+                            <input type="number" name="interval_bulan" class="form-control" value="{{ old('interval_bulan', 0) }}" min="0" max="60" required style="border-radius: 6px;">
+                            <small class="text-muted">Terisi otomatis sesuai jenis unit (AC 3, Dispenser/Water Heater 6, Mesin Cuci 12) dan masih bisa diubah. Untuk jenis Lainnya, isi manual.</small>
                         </div>
 
                         <div class="d-flex justify-content-end gap-2" style="gap: 10px;">
@@ -353,5 +360,43 @@
         mulai();
     }
 })();
+</script>
+
+<script>
+// Saat jenis unit dipilih:
+// - Interval perawatan terisi otomatis (AC 3, Dispenser & Water Heater 6, Mesin Cuci 12), masih bisa diubah.
+// - Jika memilih "Lainnya": muncul kolom nama jenis manual, dan interval diisi manual (kembali ke 0).
+document.addEventListener('DOMContentLoaded', function () {
+    var intervalDefault = { 'AC': 3, 'Dispenser': 6, 'Water Heater': 6, 'Mesin Cuci': 12 };
+
+    function aturForm(sel, dariPilihan) {
+        var form  = sel.closest('form');
+        if (!form) return;
+        var input = form.querySelector('input[name="interval_bulan"]');
+        var wrap  = form.querySelector('.wrap-lainnya');
+        var lain  = form.querySelector('input[name="jenis_unit_lainnya"]');
+        var lainnya = sel.value === 'Lainnya';
+
+        if (wrap) wrap.classList.toggle('d-none', !lainnya);
+        if (lain) {
+            lain.required = lainnya;
+            if (!lainnya) lain.value = '';
+        }
+
+        if (dariPilihan && input) {
+            if (lainnya) {
+                input.value = 0;
+                if (lain) lain.focus();
+            } else if (intervalDefault[sel.value]) {
+                input.value = intervalDefault[sel.value];
+            }
+        }
+    }
+
+    document.querySelectorAll('select[name="jenis_unit"]').forEach(function (sel) {
+        sel.addEventListener('change', function () { aturForm(sel, true); });
+        aturForm(sel, false);
+    });
+});
 </script>
 @endsection

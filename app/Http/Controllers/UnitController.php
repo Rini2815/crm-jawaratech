@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Konsumen;
 use App\Models\Unit;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -50,7 +51,7 @@ class UnitController extends Controller
             }
         }
 
-        // Filter periode berdasarkan tanggal data unit dibuat (hari ini, minggu ini, bulan ini, tahun ini)
+        // Filter periode berdasarkan tanggal masuk unit (hari ini, minggu ini, bulan ini, tahun ini)
         if ($request->filled('periode')) {
             $sekarang = now();
 
@@ -128,16 +129,23 @@ class UnitController extends Controller
 
         $lainnya = $request->jenis_unit === 'Lainnya';
 
-        Unit::create([
+        $unit = new Unit([
             'id_konsumen'        => $request->konsumen_id,
             'jenis_unit'         => $request->jenis_unit,
             'jenis_unit_lainnya' => $lainnya ? trim((string) $request->jenis_unit_lainnya) : null,
             'merek'              => $request->merek,
             'tipe_model'         => $request->tipe,
-            // Jenis "Lainnya" tidak punya jadwal perawatan berkala (interval 0)
-            'interval_bulan'     => $lainnya ? 0 : (int) $request->interval_bulan,
+            // Jenis "Lainnya": interval diisi manual oleh pengguna (0 = tanpa jadwal berkala)
+            'interval_bulan'     => (int) $request->interval_bulan,
             'garansi_brand'      => $this->nilaiGaransi($request, null),
         ]);
+
+        // Tanggal masuk servis mengikuti tanggal yang dipilih di form (bukan otomatis hari ini)
+        if ($tanggal = $this->tanggalMasuk($request, now())) {
+            $unit->created_at = $tanggal;
+        }
+
+        $unit->save();
 
         return redirect()->route('service-jobs.index')->with('success', 'Data unit servis berhasil ditambahkan.');
     }
@@ -157,13 +165,18 @@ class UnitController extends Controller
 
         $lainnya = $request->jenis_unit === 'Lainnya';
 
+        // Tanggal masuk servis mengikuti tanggal yang dipilih di form (jam aslinya dipertahankan)
+        if ($tanggal = $this->tanggalMasuk($request, $unit->created_at)) {
+            $unit->created_at = $tanggal;
+        }
+
         // Pemilik unit tidak diubah (di form hanya tampil read-only)
         $unit->update([
             'jenis_unit'         => $request->jenis_unit,
             'jenis_unit_lainnya' => $lainnya ? trim((string) $request->jenis_unit_lainnya) : null,
             'merek'              => $request->merek,
             'tipe_model'         => $request->tipe,
-            'interval_bulan'     => $lainnya ? 0 : (int) $request->interval_bulan,
+            'interval_bulan'     => (int) $request->interval_bulan,
             'garansi_brand'      => $this->nilaiGaransi($request, $unit),
         ]);
 
@@ -189,6 +202,20 @@ class UnitController extends Controller
     }
 
     /**
+     * Tanggal masuk servis dari form (tgl_masuk), disimpan di kolom created_at.
+     * Jam diambil dari $jam supaya urutan unit di hari yang sama tetap terjaga.
+     * Mengembalikan null kalau tanggal tidak diisi (tanggal lama tidak diubah).
+     */
+    private function tanggalMasuk(Request $request, $jam): ?Carbon
+    {
+        if (!$request->filled('tgl_masuk')) {
+            return null;
+        }
+
+        return Carbon::parse($request->tgl_masuk)->setTimeFrom(Carbon::parse($jam));
+    }
+
+    /**
      * Nilai kolom garansi_brand. Form lama mengirim "Aktif" / "Tidak Bergaransi" lewat status_garansi;
      * form baru boleh mengirim teks bebas lewat garansi_brand. Kalau "Aktif" dikirim dan unit sudah
      * punya isi garansi brand, isi lama dipertahankan (tidak tertimpa kata "Aktif").
@@ -210,13 +237,16 @@ class UnitController extends Controller
 
     private function aturan(): array
     {
+        // Jenis selain "Lainnya" minimal 1 bulan; jenis "Lainnya" boleh 0 (tanpa jadwal berkala)
+        $intervalMin = request('jenis_unit') === 'Lainnya' ? 0 : 1;
+
         return [
             'jenis_unit'         => 'required|in:' . implode(',', self::JENIS_UNIT),
             'jenis_unit_lainnya' => 'required_if:jenis_unit,Lainnya|nullable|string|max:45',
             'merek'              => 'nullable|string|max:45',
             'tipe'               => 'nullable|string|max:45',
             'tgl_masuk'          => 'nullable|date',
-            'interval_bulan'     => 'required_unless:jenis_unit,Lainnya|nullable|integer|min:0|max:60',
+            'interval_bulan'     => 'required|integer|min:' . $intervalMin . '|max:60',
             'status_garansi'     => 'nullable|string|max:45',
             'garansi_brand'      => 'nullable|string|max:45',
         ];
@@ -234,9 +264,9 @@ class UnitController extends Controller
             'merek.max'                       => 'Merek maksimal 45 karakter.',
             'tipe.max'                        => 'Model / tipe maksimal 45 karakter.',
             'tgl_masuk.date'                  => 'Format tanggal tidak valid.',
-            'interval_bulan.required_unless'  => 'Interval perawatan wajib diisi.',
+            'interval_bulan.required'         => 'Interval perawatan wajib diisi.',
             'interval_bulan.integer'          => 'Interval perawatan harus berupa angka bulat.',
-            'interval_bulan.min'              => 'Interval perawatan tidak boleh negatif.',
+            'interval_bulan.min'              => 'Interval perawatan minimal 1 bulan (hanya jenis Lainnya yang boleh 0).',
             'interval_bulan.max'              => 'Interval perawatan maksimal 60 bulan.',
             'status_garansi.max'              => 'Garansi brand maksimal 45 karakter.',
             'garansi_brand.max'               => 'Garansi brand maksimal 45 karakter.',

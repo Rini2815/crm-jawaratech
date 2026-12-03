@@ -24,7 +24,7 @@
         $tampilTahun = $filterTahun ?: '';
     }
 
-    // Link PDF/Excel global membawa filter yang sedang aktif (termasuk default hari ini)
+    // Link PDF/Excel global membawa filter yang sedang aktif (termasuk default bulan ini)
     $urlGlobal = array_merge(request()->all(), [
         'dari'   => $filterDari,
         'sampai' => $filterSampai,
@@ -61,7 +61,7 @@
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
-                            <div class="text-secondary small fw-bold text-uppercase mb-1">Total Unit Terdaftar</div>
+                            <div class="text-secondary small fw-bold text-uppercase mb-1">Total Konsumen Terdaftar</div>
                             <div class="fs-3 fw-bold mb-0 text-dark">{{ $totalKonsumen ?? 0 }} <span class="fs-6 fw-normal text-muted">Konsumen</span></div>
                         </div>
                         <div class="bg-primary bg-opacity-10 p-3 rounded-circle text-primary"><i class="fas fa-users fa-2x"></i></div>
@@ -158,7 +158,7 @@
                         <label class="form-label small fw-bold text-secondary">Sampai Tanggal</label>
                         <input type="date" name="sampai" id="inpSampai" class="form-control rounded-pill border-secondary shadow-sm text-dark" value="{{ $filterSampai }}" style="background-color: #ffffff;">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label small fw-bold text-secondary">Atau Pilih Bulan (Bulanan)</label>
                         <select name="bulan" id="selBulan" class="form-select rounded-pill border-secondary shadow-sm text-dark" style="background-color: #ffffff;">
                             <option value="">Semua Bulan</option>
@@ -171,17 +171,26 @@
                         <label class="form-label small fw-bold text-secondary">Pilih Tahun (Tahunan)</label>
                         <select name="tahun" id="selTahun" class="form-select rounded-pill border-secondary shadow-sm text-dark" style="background-color: #ffffff;">
                             <option value="">Semua Tahun</option>
-                            <option value="2026" {{ (string) $tampilTahun === '2026' ? 'selected' : '' }}>2026</option>
-                            <option value="2025" {{ (string) $tampilTahun === '2025' ? 'selected' : '' }}>2025</option>
-                            <option value="2024" {{ (string) $tampilTahun === '2024' ? 'selected' : '' }}>2024</option>
+                            @foreach($daftarTahun as $th)
+                                <option value="{{ $th }}" {{ (string) $tampilTahun === (string) $th ? 'selected' : '' }}>{{ $th }}</option>
+                            @endforeach
                         </select>
                     </div>
-                    <div class="col-md-3 d-flex align-items-end gap-2">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-bold text-secondary">Cabang</label>
+                        <select name="cabang" id="selCabang" class="form-select rounded-pill border-secondary shadow-sm text-dark" style="background-color: #ffffff;">
+                            <option value="">Semua Cabang</option>
+                            @foreach($daftarCabang as $cb)
+                                <option value="{{ $cb }}" {{ $filterCabang === $cb ? 'selected' : '' }}>{{ $cb }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end gap-2">
                         <button type="submit" class="btn btn-primary w-100 rounded-pill fw-semibold shadow-sm py-2" style="background-color: #2563eb; border-color: #2563eb;">
                             <i class="fas fa-search me-1"></i> Terapkan Filter
                         </button>
-                        @if(request()->hasAny(['tanggal', 'dari', 'sampai', 'bulan', 'tahun']))
-                            <a href="{{ request()->url() }}" class="btn btn-outline-danger rounded-pill py-2" title="Reset ke Hari Ini">
+                        @if(request()->hasAny(['tanggal', 'dari', 'sampai', 'bulan', 'tahun', 'cabang']))
+                            <a href="{{ request()->url() }}" class="btn btn-outline-danger rounded-pill py-2" title="Reset ke Bulan Ini">
                                 <i class="fas fa-times"></i>
                             </a>
                         @endif
@@ -207,7 +216,7 @@
                                 ? (request()->boolean('semua') && empty($filterDari))
                                 : ($filterDari === $p['dari'] && $filterSampai === $p['sampai']);
                         @endphp
-                        <a href="{{ request()->url() }}?{{ http_build_query(array_merge(['urut' => request('urut')], $p)) }}"
+                        <a href="{{ request()->url() }}?{{ http_build_query(array_merge(['urut' => request('urut'), 'cabang' => $filterCabang], $p)) }}"
                            class="btn btn-sm {{ $aktif ? 'btn-dark fw-bold shadow-sm' : 'btn-outline-dark' }} rounded-pill px-3"
                            @if($aktif) aria-current="true" @endif>{{ $label }}</a>
                     @endforeach
@@ -225,12 +234,13 @@
 
             <form id="formUrutCari" action="{{ request()->url() }}" method="GET" class="d-flex flex-wrap align-items-center gap-2 m-0">
                 {{-- pertahankan filter periode yang sedang aktif (kosong pun dikirim,
-                     supaya "Semua Data" tidak kembali ke default hari ini) --}}
+                     supaya "Semua Data" tidak kembali ke default bulan ini) --}}
                 <input type="hidden" name="dari"   value="{{ $filterDari }}">
                 <input type="hidden" name="sampai" value="{{ $filterSampai }}">
                 <input type="hidden" name="bulan"  value="{{ $filterBulan }}">
                 <input type="hidden" name="tahun"  value="{{ $filterTahun }}">
                 <input type="hidden" name="semua"  value="{{ request()->boolean('semua') ? 1 : '' }}">
+                <input type="hidden" name="cabang" value="{{ $filterCabang }}">
 
                 <select name="urut" class="form-select form-select-sm rounded-pill shadow-sm fw-semibold"
                         style="width: 200px;" onchange="this.form.submit()">
@@ -266,6 +276,7 @@
                             <th>No. WhatsApp</th>
                             <th>Alamat</th>
                             <th>No Tiket</th>
+                            <th>Cabang</th>
                             <th>Invoice</th>
                             <th>Unit</th>
                             <th>Merek</th>
@@ -275,8 +286,10 @@
                             <th>Status</th>
                             <th>Tgl Closing</th>
                             <th>Teknisi</th>
+                            <th>Rincian Biaya</th>
                             <th>Biaya Jasa</th>
                             <th>Biaya Sparepart</th>
+                            <th>Biaya Transport</th>
                             <th>Diskon</th>
                             <th>Total Bayar</th>
                             <th>Metode</th>
@@ -317,6 +330,7 @@
                             <td class="text-nowrap"><i class="fab fa-whatsapp text-success me-1"></i>{{ $item->no_whatsapp ?? '-' }}</td>
                             <td>{{ $item->alamat ?? '-' }}</td>
                             <td class="text-nowrap"><span class="badge bg-dark text-white">{{ $item->no_tiket ?? '-' }}</span></td>
+                            <td class="text-nowrap text-center"><span class="badge badge-cabang">{{ $item->cabang ?? '-' }}</span></td>
                             <td class="text-nowrap">{{ $item->no_invoice ?? 'Belum Closing' }}</td>
                             <td class="text-nowrap fw-bold">{{ $item->jenis_unit ?? '-' }}</td>
                             <td class="text-nowrap fw-bold">{{ $item->merek ?? '-' }}</td>
@@ -328,8 +342,24 @@
                             </td>
                             <td class="text-nowrap text-center">{{ !empty($item->x_tgl_closing) ? \Carbon\Carbon::parse($item->x_tgl_closing)->translatedFormat('d M Y') : '-' }}{!! $jamWib($item->x_tgl_closing) !!}</td>
                             <td class="text-nowrap">{{ $item->nama_teknisi ?? 'Belum Ditugaskan' }}</td>
+                            <td class="sel-rincian">
+                                @if($item->rincian->count())
+                                    <div class="strip-biaya">
+                                        @foreach($item->rincian as $d)
+                                            <div class="sb-item sb-{{ strtolower($d->jenis) }}">
+                                                <div class="sb-jenis">{{ $d->jenis === 'Jasa' ? 'Jasa Service' : $d->jenis }}</div>
+                                                <div class="sb-ket">{{ $d->uraian }}</div>
+                                                <div class="sb-hitung">{{ $d->qty }} × {{ number_format($d->harga_satuan, 0, ',', '.') }} = <b>Rp {{ number_format($d->subtotal, 0, ',', '.') }}</b></div>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <div class="text-center">-</div>
+                                @endif
+                            </td>
                             <td class="text-end text-nowrap">{{ $biaya > 0 ? 'Rp ' . number_format($biaya, 0, ',', '.') : '-' }}</td>
                             <td class="text-end text-nowrap">{{ $sparepart > 0 ? 'Rp ' . number_format($sparepart, 0, ',', '.') : '-' }}</td>
+                            <td class="text-end text-nowrap">{{ $item->biaya_transport > 0 ? 'Rp ' . number_format($item->biaya_transport, 0, ',', '.') : '-' }}</td>
                             <td class="text-end text-nowrap">{{ $diskon > 0 ? '- Rp ' . number_format($diskon, 0, ',', '.') : '-' }}</td>
                             <td class="text-end text-nowrap fw-bold">{{ $totalBayar > 0 ? 'Rp ' . number_format($totalBayar, 0, ',', '.') : '-' }}</td>
                             <td class="text-center">{{ $item->metode_pembayaran ?? '-' }}</td>
@@ -365,14 +395,14 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="27" class="text-center py-4 text-muted">
+                            <td colspan="30" class="text-center py-4 text-muted">
                                 <i class="fas fa-folder-open fs-3 mb-2 opacity-50"></i><br>
                                 Tidak ada data riwayat servis yang ditemukan pada database atau filter tersebut.
                             </td>
                         </tr>
                         @endforelse
                         <tr id="barisKosongCari" style="display:none;">
-                            <td colspan="27" class="text-center py-4 text-muted">
+                            <td colspan="30" class="text-center py-4 text-muted">
                                 <i class="fas fa-search fs-3 mb-2 opacity-50"></i><br>
                                 Tidak ada data yang cocok dengan pencarian "<strong id="kataCari"></strong>".
                             </td>
@@ -423,6 +453,7 @@
                 ]);
                 $rowsRegistrasi = $bersih([
                     ['No Tiket', !empty($item->no_tiket) ? $bdg($item->no_tiket, 'badge-navy') : null],
+                    ['Cabang', e($item->cabang ?? '')],
                     ['Tgl Registrasi', !empty($item->created_at) ? $tgl($item->created_at, 'd F Y, H:i') . ' WIB' : null],
                     ['Perkiraan Selesai', $tgl($item->x_perkiraan)],
                     ['Teknisi', e($item->nama_teknisi ?? '')],
@@ -433,6 +464,7 @@
                     ['Tgl Closing', $tgl($item->x_tgl_closing)],
                     ['Biaya Jasa', $mBiaya > 0 ? $rp($mBiaya) : null],
                     ['Biaya Sparepart', $mSparepart > 0 ? $rp($mSparepart) : null],
+                    ['Biaya Transport', $item->biaya_transport > 0 ? $rp($item->biaya_transport) : null],
                     ['Diskon', $mDiskon > 0 ? '<span class="text-danger">- ' . $rp($mDiskon) . '</span>' : null],
                     ['Metode Pembayaran', e($item->metode_pembayaran ?? '')],
                     ['Status Pembayaran', !empty($item->x_status_bayar) ? $bdg($item->x_status_bayar, $mLunas ? 'bg-success' : 'bg-warning text-dark') : null],
@@ -449,6 +481,7 @@
 
                 $subJudul = array_filter([
                     $item->no_tiket ?? null,
+                    !empty($item->cabang) ? 'Cabang ' . $item->cabang : null,
                     $item->no_invoice ?? null,
                     $tgl($item->created_at, 'd M Y') ? 'Registrasi ' . $tgl($item->created_at, 'd M Y') : null,
                 ]);
@@ -517,6 +550,30 @@
                                     <div class="detail-card">
                                         <div class="detail-title"><i class="fas fa-comment-alt me-2"></i>Keluhan</div>
                                         <div class="keluhan-frame">{{ $item->keluhan }}</div>
+                                    </div>
+                                </div>
+                                @endif
+
+                                @if($item->rincian->count())
+                                <div class="col-12">
+                                    <div class="detail-card">
+                                        <div class="detail-title"><i class="fas fa-list me-2"></i>Rincian Biaya</div>
+                                        <div class="table-responsive">
+                                            <table class="table table-bordered table-sm align-middle mb-0">
+                                                <thead><tr><th>Jenis</th><th>Keterangan</th><th class="text-center">Qty</th><th class="text-end">Harga</th><th class="text-end">Total</th></tr></thead>
+                                                <tbody>
+                                                    @foreach($item->rincian as $d)
+                                                    <tr>
+                                                        <td>{{ $d->jenis === 'Jasa' ? 'Jasa Service' : $d->jenis }}</td>
+                                                        <td>{{ $d->uraian }}</td>
+                                                        <td class="text-center">{{ $d->qty }}</td>
+                                                        <td class="text-end">{{ $rp($d->harga_satuan) }}</td>
+                                                        <td class="text-end fw-bold">{{ $rp($d->subtotal) }}</td>
+                                                    </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
                                     </div>
                                 </div>
                                 @endif
@@ -618,6 +675,25 @@
     .tabel-laporan .btn { font-size: 0.9rem; }
     .tabel-laporan .jam-wib { font-size: 0.82rem; color: #475569; font-weight: 700; margin-top: 4px; }
 
+    /* ====== Rincian biaya: menyamping, dipisah garis ====== */
+    .strip-biaya {
+        display: inline-flex; flex-wrap: nowrap; text-align: left; background: #fff;
+        border: 1.5px solid #cbd5e1; border-radius: 8px; overflow: hidden;
+    }
+    .sb-item {
+        --warna: #475569; --latar: #f1f5f9;
+        background: var(--latar); border-top: 3px solid var(--warna);
+        padding: 4px 12px; line-height: 1.3; white-space: nowrap;
+    }
+    .sb-item + .sb-item { border-left: 1.5px solid #94a3b8; }
+    .sb-jasa      { --warna: #2563eb; --latar: #eff6ff; }
+    .sb-sparepart { --warna: #d97706; --latar: #fffbeb; }
+    .sb-transport { --warna: #059669; --latar: #ecfdf5; }
+    .sb-jenis { font-size: .65rem; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--warna); }
+    .sb-ket { font-size: .85rem; font-weight: 700; color: #0f172a; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+    .sb-hitung { font-size: .75rem; font-weight: 600; color: #475569; }
+    .sb-hitung b { color: #0f172a; }
+
     /* ====== Modal Detail (navy + bingkai) ====== */
     .detail-card {
         background: #ffffff;
@@ -673,6 +749,7 @@
         color: #0f172a;
     }
     .badge-navy { background-color: #1e3a8a !important; }
+    .badge-cabang { background-color: #0f766e; color: #fff; }
     /* Badge di dalam modal: teks putih di atas warna gelap/hijau, supaya jelas terbaca */
     .kv b .badge:not(.text-dark) { color: #ffffff !important; }
     .kv b .badge.text-dark { color: #111827 !important; }

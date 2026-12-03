@@ -20,19 +20,12 @@
                         <x:Selected/>
                         <x:FreezePanes/>
                         <x:FrozenNoSplit/>
-                        <x:SplitHorizontal>5</x:SplitHorizontal>
-                        <x:TopRowBottomPane>5</x:TopRowBottomPane>
-                        <x:SplitVertical>5</x:SplitVertical>
-                        <x:LeftColumnRightPane>5</x:LeftColumnRightPane>
-                        <x:ActivePane>0</x:ActivePane>
+                        <x:SplitHorizontal>6</x:SplitHorizontal>
+                        <x:TopRowBottomPane>6</x:TopRowBottomPane>
+                        <x:ActivePane>2</x:ActivePane>
                         <x:Panes>
                             <x:Pane><x:Number>3</x:Number></x:Pane>
-                            <x:Pane><x:Number>1</x:Number></x:Pane>
-                            <x:Pane><x:Number>2</x:Number></x:Pane>
-                            <x:Pane>
-                                <x:Number>0</x:Number>
-                                <x:Selected/>
-                            </x:Pane>
+                            <x:Pane><x:Number>2</x:Number><x:Selected/></x:Pane>
                         </x:Panes>
                         <x:ProtectContents>False</x:ProtectContents>
                         <x:DisplayGridlines>False</x:DisplayGridlines>
@@ -45,139 +38,33 @@
     <![endif]-->
 
     <style>
-        @page {
-            size: landscape;
-            margin: 0.3in;
-        }
-
-        table {
-            border-collapse: collapse;
-            table-layout: fixed;
-            font-family: Calibri, Arial, sans-serif;
-            font-size: 11pt;
-        }
-
-        td, th {
-            vertical-align: middle;
-        }
-
-        /* JUDUL */
-        .judul {
-            font-size: 20pt;
-            font-weight: bold;
-            text-align: center;
-            color: #000000;
-            height: 42px;
-        }
-
-        .sub {
-            font-size: 10pt;
-            text-align: center;
-            color: #333333;
-        }
-
-        .info {
-            font-size: 11pt;
-            font-weight: bold;
-            text-align: left;
-        }
-
-        /* RINGKASAN */
-        .ringkas {
-            font-size: 10pt;
-            font-weight: bold;
-            background: #F2F2F2;
-            border: 1px solid #000000;
-            text-align: left;
-            padding: 8px;
-            white-space: nowrap;
-        }
-
-        /* HEADER */
-        th {
-            background: #000000;
-            color: #FFFFFF;
-            font-weight: bold;
-            text-align: center;
-            border: 1px solid #000000;
-            height: 42px;
-            padding: 7px;
-            white-space: normal;
-        }
-
-        /* ISI TABEL */
-        td {
-            border: 1px solid #808080;
-            padding: 7px;
-            height: 30px;
-            vertical-align: middle;
-        }
-
-        tr.zebra td {
-            background: #F2F2F2;
-        }
-
-        /* ALIGNMENT */
+        @page { size: landscape; margin: 0.3in; }
+        table { border-collapse: collapse; table-layout: fixed; font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
+        td, th { vertical-align: middle; white-space: nowrap; }
+        .judul { font-size: 18pt; font-weight: bold; text-align: center; height: 32px; }
+        .sub   { font-size: 10pt; text-align: center; color: #333333; }
+        .info  { font-size: 11pt; font-weight: bold; text-align: center; }
+        .ringkas { font-size: 10pt; font-weight: bold; background: #F2F2F2; border: 1px solid #000000; text-align: left; mso-char-indent-count: 1; }
+        th { background: #1E293B; color: #FFFFFF; font-weight: bold; text-align: center; border: 1px solid #94A3B8; padding: 6px 12px; height: 32px; }
+        th.g-jasa  { background: #2563EB; }
+        th.g-spare { background: #D97706; }
+        th.g-trans { background: #059669; }
+        td { border: 1px solid #A6A6A6; padding: 6px 12px; height: 32px; }
+        tr.zebra td { background: #F2F2F2; }
+        td.k-jasa, tr.zebra td.k-jasa   { background: #EFF6FF; }
+        td.k-spare, tr.zebra td.k-spare { background: #FFFBEB; }
+        td.k-trans, tr.zebra td.k-trans { background: #ECFDF5; }
         .c { text-align: center; }
-        .l { text-align: left; }
-        .r { text-align: right; }
+        .l { text-align: left; mso-char-indent-count: 1; }
+        .r { text-align: right; mso-char-indent-count: 1; }
         .b { font-weight: bold; }
-
-        .wrap {
-            white-space: normal;
-        }
-
-        /* FORMAT TEKS EXCEL */
-        .txt {
-            mso-number-format: '\@';
-            white-space: nowrap;
-        }
-
-        /* KHUSUS NOMOR WHATSAPP */
-        .wa {
-            mso-number-format: '\@' !important;
-            white-space: nowrap !important;
-            text-align: left;
-        }
-
-        /* FORMAT RUPIAH */
-        .rp {
-            mso-number-format: '\@';
-            text-align: right;
-            white-space: nowrap;
-        }
-
-        /* STATUS */
-        .ok {
-            background: #D4EDDA;
-            color: #155724;
-            font-weight: bold;
-            text-align: center;
-        }
-
-        .warn {
-            background: #FFF3CD;
-            color: #856404;
-            font-weight: bold;
-            text-align: center;
-        }
-
-        .abu {
-            background: #E2E3E5;
-            color: #383D41;
-            font-weight: bold;
-            text-align: center;
-        }
-
-        /* TOTAL */
-        .total td {
-            background: #000000;
-            color: #FFFFFF;
-            font-weight: bold;
-            border: 1px solid #000000;
-            height: 35px;
-            white-space: nowrap;
-        }
+        .txt, .wa { mso-number-format: '\@'; }
+        .wa { text-align: left; mso-char-indent-count: 1; }
+        .rp { mso-number-format: '\@'; text-align: right; mso-char-indent-count: 1; }
+        .ok   { background: #D4EDDA; color: #155724; font-weight: bold; text-align: center; }
+        .warn { background: #FFF3CD; color: #856404; font-weight: bold; text-align: center; }
+        .abu  { background: #E2E3E5; color: #383D41; font-weight: bold; text-align: center; }
+        .total td { background: #000000; color: #FFFFFF; font-weight: bold; border: 1px solid #000000; height: 28px; }
     </style>
 </head>
 
@@ -222,16 +109,33 @@
     $sumJasa = 0;
     $sumSpare = 0;
     $sumDiskon = 0;
+    $sumTransport = 0;
     $sumTotal = 0;
 
     foreach ($riwayatServis as $r) {
         $sumJasa += (float) ($r->biaya_jasa ?? 0);
         $sumSpare += (float) ($r->x_sparepart ?? 0);
+        $sumTransport += (float) ($r->biaya_transport ?? 0);
         $sumDiskon += (float) ($r->x_diskon ?? 0);
         $sumTotal += (float) ($r->x_total_bayar ?? 0);
     }
 
-    $kolom = 28;
+    /* LEBAR KOLOM TEKS: mengikuti isi terpanjang, supaya tidak mepet / terpotong */
+    $lebar = function ($nilai, $min) {
+        $panjang = collect($nilai)->map(fn ($v) => mb_strlen((string) $v))->max() ?? 0;
+        return min(600, max($min, $panjang * 9 + 50));
+    };
+    $baris = collect($riwayatServis);
+    $lebarKet = fn ($jenis) => $lebar($baris->map(fn ($r) => $r->rincian->where('jenis', $jenis)->pluck('uraian')->implode('; ')), 180);
+
+    $kolom = 38;
+
+    /* KELOMPOK BIAYA: jenis => [judul, kelas header, kelas sel] */
+    $kelompok = [
+        'Jasa'      => ['JASA SERVICE', 'g-jasa', 'k-jasa'],
+        'Sparepart' => ['SPAREPART', 'g-spare', 'k-spare'],
+        'Transport' => ['TRANSPORT', 'g-trans', 'k-trans'],
+    ];
 
 @endphp
 
@@ -239,48 +143,53 @@
 
     <!-- LEBAR MASING-MASING KOLOM -->
     <colgroup>
-        <col width="55">
-        <col width="110">
-        <col width="110">
-        <col width="170">
-        <col width="155">
-        <col width="190">
-        <col width="155">
-        <col width="155">
-        <col width="125">
-        <col width="110">
-        <col width="115">
-        <col width="230">
-        <col width="140">
-        <col width="110">
-        <col width="120">
-        <col width="190">
-        <col width="145">
-        <col width="155">
+        <col width="65">
+        <col width="180">
+        <col width="130">
+        <col width="{{ $lebar($baris->pluck('nama'), 220) }}">
+        <col width="180">
+        <col width="{{ $lebar($baris->pluck('alamat'), 260) }}">
+        <col width="185">
+        <col width="185">
+        <col width="{{ $lebar($baris->pluck('jenis_unit'), 170) }}">
+        <col width="{{ $lebar($baris->pluck('merek'), 150) }}">
+        <col width="{{ $lebar($baris->pluck('tipe_model'), 180) }}">
+        <col width="{{ $lebar($baris->pluck('keluhan'), 260) }}">
+        <col width="210">
         <col width="130">
         <col width="150">
-        <col width="115">
-        <col width="130">
-        <col width="120">
-        <col width="120">
-        <col width="135">
-        <col width="145">
+        <col width="{{ $lebar($baris->pluck('nama_teknisi'), 260) }}">
+        @foreach(array_keys($kelompok) as $jenis)
+            <col width="{{ $lebarKet($jenis) }}">
+            <col width="80">
+            <col width="140">
+            <col width="140">
+        @endforeach
+        <col width="140">
         <col width="160">
-        <col width="210">
+        <col width="170">
+        <col width="160">
+        <col width="150">
+        <col width="160">
+        <col width="160">
+        <col width="200">
+        <col width="200">
+        <col width="{{ $lebar($baris->pluck('catatan_hasil'), 260) }}">
     </colgroup>
 
     <!-- BARIS 1: JUDUL -->
     <tr>
-        <td colspan="{{ $kolom }}"
+        <td colspan="8" align="center"
             class="judul"
             style="border:none;">
             JAWARATECH — LAPORAN REKAPITULASI SERVIS & FOLLOW-UP
         </td>
+        <td colspan="{{ $kolom - 8 }}" style="border:none;"></td>
     </tr>
 
     <!-- BARIS 2: IDENTITAS -->
     <tr>
-        <td colspan="{{ $kolom }}"
+        <td colspan="8" align="center"
             class="sub"
             style="border:none;">
             Dikelola oleh CV Jawara Tiga Pendiri
@@ -289,15 +198,16 @@
             &nbsp;|&nbsp;
             WhatsApp: +62 822-2808-4708
         </td>
+        <td colspan="{{ $kolom - 8 }}" style="border:none;"></td>
     </tr>
 
     <!-- BARIS 3: PERIODE -->
     <tr>
-        <td colspan="{{ $kolom }}"
+        <td colspan="8" align="center"
             class="info"
             style="border:none; height:30px;">
 
-            Periode Tanggal Registrasi: {{ $periode ?? '-' }}
+            Kode Laporan: {{ $kodeLaporan ?? '-' }} &nbsp;|&nbsp; Cabang: {{ $namaCabang ?? '-' }} &nbsp;|&nbsp; Periode Tanggal Registrasi: {{ $periode ?? '-' }}
 
             @if(isset($konsumen))
                 &nbsp; | &nbsp;
@@ -311,61 +221,58 @@
             @endif
 
         </td>
+        <td colspan="{{ $kolom - 8 }}" style="border:none;"></td>
     </tr>
 
     <!-- BARIS 4: RINGKASAN -->
     <tr>
-        <td colspan="3" class="ringkas">
-            Jumlah Data Servis: {{ $jumlahData }}
-        </td>
-
-        <td colspan="6" class="ringkas">
-            Total Biaya Jasa: {{ $rupiah($sumJasa) }}
-        </td>
-
-        <td colspan="6" class="ringkas">
-            Total Sparepart: {{ $rupiah($sumSpare) }}
-        </td>
-
-        <td colspan="7" class="ringkas">
-            Total Diskon: {{ $rupiah($sumDiskon) }}
-        </td>
-
-        <td colspan="6" class="ringkas">
-            Total Pemasukan: {{ $rupiah($sumTotal) }}
-        </td>
+        <td colspan="4" class="ringkas">Jumlah Data Servis: {{ $jumlahData }}</td>
+        <td colspan="6" class="ringkas">Total Biaya Jasa: {{ $rupiah($sumJasa) }}</td>
+        <td colspan="6" class="ringkas">Total Sparepart: {{ $rupiah($sumSpare) }}</td>
+        <td colspan="6" class="ringkas">Total Transport: {{ $rupiah($sumTransport) }}</td>
+        <td colspan="6" class="ringkas">Total Diskon: {{ $rupiah($sumDiskon) }}</td>
+        <td colspan="10" class="ringkas">Total Pemasukan: {{ $rupiah($sumTotal) }}</td>
     </tr>
 
-    <!-- BARIS 5: HEADER KOLOM -->
+    <!-- BARIS 5 & 6: HEADER KOLOM -->
     <tr>
-        <th>NO</th>
-        <th>TGL REGISTRASI</th>
-        <th>JAM REGISTRASI</th>
-        <th>NAMA KONSUMEN</th>
-        <th>NO. WHATSAPP</th>
-        <th>ALAMAT</th>
-        <th>NO TIKET</th>
-        <th>INVOICE</th>
-        <th>UNIT</th>
-        <th>MEREK</th>
-        <th>MODEL</th>
-        <th>KELUHAN</th>
-        <th>PERKIRAAN SELESAI</th>
-        <th>STATUS</th>
-        <th>TGL CLOSING</th>
-        <th>TEKNISI</th>
-        <th>BIAYA JASA</th>
-        <th>BIAYA SPAREPART</th>
-        <th>DISKON</th>
-        <th>TOTAL BAYAR</th>
-        <th>METODE</th>
-        <th>STATUS BAYAR</th>
-        <th>GARANSI</th>
-        <th>MASA GARANSI</th>
-        <th>GARANSI BERLAKU S.D.</th>
-        <th>JADWAL NEXT SERVICE</th>
-        <th>HASIL FOLLOW-UP</th>
-        <th>CATATAN HASIL</th>
+        <th rowspan="2">NO</th>
+        <th rowspan="2">TGL REGISTRASI</th>
+        <th rowspan="2">JAM</th>
+        <th rowspan="2">NAMA KONSUMEN</th>
+        <th rowspan="2">NO. WHATSAPP</th>
+        <th rowspan="2">ALAMAT</th>
+        <th rowspan="2">NO TIKET</th>
+        <th rowspan="2">INVOICE</th>
+        <th rowspan="2">UNIT</th>
+        <th rowspan="2">MEREK</th>
+        <th rowspan="2">MODEL</th>
+        <th rowspan="2">KELUHAN</th>
+        <th rowspan="2">PERKIRAAN SELESAI</th>
+        <th rowspan="2">STATUS</th>
+        <th rowspan="2">TGL CLOSING</th>
+        <th rowspan="2">TEKNISI</th>
+        @foreach($kelompok as $g)
+            <th colspan="4" class="{{ $g[1] }}">{{ $g[0] }}</th>
+        @endforeach
+        <th rowspan="2">DISKON</th>
+        <th rowspan="2">TOTAL BAYAR</th>
+        <th rowspan="2">METODE</th>
+        <th rowspan="2">STATUS BAYAR</th>
+        <th rowspan="2">GARANSI</th>
+        <th rowspan="2">MASA GARANSI</th>
+        <th rowspan="2">BERLAKU S.D.</th>
+        <th rowspan="2">NEXT SERVICE</th>
+        <th rowspan="2">HASIL FOLLOW-UP</th>
+        <th rowspan="2">CATATAN HASIL</th>
+    </tr>
+    <tr>
+        @foreach($kelompok as $g)
+            <th class="{{ $g[1] }}">KETERANGAN</th>
+            <th class="{{ $g[1] }}">QTY</th>
+            <th class="{{ $g[1] }}">HARGA</th>
+            <th class="{{ $g[1] }}">TOTAL</th>
+        @endforeach
     </tr>
 
     <!-- DATA SERVIS -->
@@ -423,7 +330,7 @@
                 {{ $jamFmt($item->created_at) }}
             </td>
 
-            <td class="l b wrap">
+            <td class="l b">
                 {{ $item->nama ?? '-' }}
             </td>
 
@@ -436,7 +343,7 @@
     @endif
 </td>
 
-            <td class="l wrap">
+            <td class="l">
                 {{ $item->alamat ?? '-' }}
             </td>
 
@@ -448,7 +355,7 @@
                 {{ $item->no_invoice ?? 'Belum Cetak' }}
             </td>
 
-            <td class="l b wrap">
+            <td class="l b">
                 {{ $item->jenis_unit ?? '-' }}
             </td>
 
@@ -460,7 +367,7 @@
                 {{ $item->tipe_model ?? '-' }}
             </td>
 
-            <td class="l wrap">
+            <td class="l">
                 {{ $item->keluhan ?? '-' }}
             </td>
 
@@ -476,17 +383,17 @@
                 {{ $tglFmt($item->x_tgl_closing) }}
             </td>
 
-            <td class="l wrap">
+            <td class="l">
                 {{ $item->nama_teknisi ?? 'Belum Ditugaskan' }}
             </td>
 
-            <td class="rp">
-                {{ $rupiah($item->biaya_jasa) }}
-            </td>
-
-            <td class="rp">
-                {{ $rupiah($item->x_sparepart) }}
-            </td>
+            @foreach($kelompok as $jenis => $g)
+                @php $isi = $item->rincian->where('jenis', $jenis); @endphp
+                <td class="l {{ $g[2] }}">{{ $isi->pluck('uraian')->implode('; ') ?: '-' }}</td>
+                <td class="c txt {{ $g[2] }}">{{ $isi->pluck('qty')->implode('; ') ?: '-' }}</td>
+                <td class="rp {{ $g[2] }}">{{ $isi->map(fn ($d) => $rupiah($d->harga_satuan))->implode('; ') ?: '-' }}</td>
+                <td class="rp b {{ $g[2] }}">{{ $rupiah($isi->sum('subtotal')) }}</td>
+            @endforeach
 
             <td class="rp">
                 {{ $rupiah($item->x_diskon) }}
@@ -528,7 +435,7 @@
                 {{ $fuStatus }}
             </td>
 
-            <td class="l wrap">
+            <td class="l">
                 {{ $item->catatan_hasil ?? '-' }}
             </td>
 
@@ -555,13 +462,10 @@
                 TOTAL ({{ $jumlahData }} servis)
             </td>
 
-            <td class="rp">
-                {{ $rupiah($sumJasa) }}
-            </td>
-
-            <td class="rp">
-                {{ $rupiah($sumSpare) }}
-            </td>
+            @foreach([$sumJasa, $sumSpare, $sumTransport] as $jumlah)
+                <td colspan="3"></td>
+                <td class="rp">{{ $rupiah($jumlah) }}</td>
+            @endforeach
 
             <td class="rp">
                 {{ $rupiah($sumDiskon) }}

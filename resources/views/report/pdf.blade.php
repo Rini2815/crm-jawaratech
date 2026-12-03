@@ -22,6 +22,12 @@
 
         /* ===== Kop surat ===== */
         .kop-surat { border-bottom: 3px double #000; padding-bottom: 6px; margin-bottom: 8px; width: 100%; }
+        .kop-surat { position: relative; }
+        .kode-laporan {
+            position: absolute; top: 0; right: 0; text-align: right;
+            border: 1.5px solid #000; padding: 4px 8px; font-size: 9px; line-height: 1.4;
+        }
+        .kode-laporan .kode { font-size: 11px; font-weight: bold; letter-spacing: 1px; }
         .kop-table { width: 100%; border-collapse: collapse; }
         .kop-table td { vertical-align: middle; border: none; }
         .logo-col { width: 12%; text-align: left; }
@@ -100,6 +106,11 @@
 
     <!-- KOP SURAT -->
     <div class="kop-surat">
+        <div class="kode-laporan">
+            Kode Laporan<br>
+            <span class="kode">{{ $kodeLaporan ?? '-' }}</span><br>
+            Cabang: <strong>{{ $namaCabang ?? '-' }}</strong>
+        </div>
         <table class="kop-table">
             <tr>
                 <td class="logo-col">
@@ -169,6 +180,7 @@
                 @endunless
                 <th>Alamat</th>
                 <th>No Tiket</th>
+                <th>Cabang</th>
                 <th>Invoice</th>
                 <th>Unit</th>
                 <th>Merek</th>
@@ -192,6 +204,7 @@
                 @endunless
                 <td>{{ $item->alamat ?? '-' }}</td>
                 <td class="fw-bold nowrap">{{ $item->no_tiket ?? '-' }}</td>
+                <td class="text-center nowrap">{{ $item->cabang ?? '-' }}</td>
                 <td class="nowrap">{{ $item->no_invoice ?? 'Belum Cetak' }}</td>
                 <td class="fw-bold">{{ $item->jenis_unit ?? '-' }}</td>
                 <td class="fw-bold">{{ $item->merek ?? '-' }}</td>
@@ -203,7 +216,7 @@
             </tr>
             @empty
             <tr>
-                <td colspan="{{ isset($konsumen) ? 12 : 15 }}" class="text-center" style="padding: 15px;">
+                <td colspan="{{ isset($konsumen) ? 13 : 15 }}" class="text-center" style="padding: 15px;">
                     Tidak ada riwayat servis tercatat pada periode pencarian ini.
                 </td>
             </tr>
@@ -223,9 +236,11 @@
                 <th>Nama Konsumen</th>
                 @endunless
                 <th>No Tiket</th>
+                <th>Cabang</th>
                 <th>Tgl Closing</th>
                 <th>Biaya Jasa</th>
                 <th>Biaya Sparepart</th>
+                <th>Biaya Transport</th>
                 <th>Diskon</th>
                 <th>Total Bayar</th>
                 <th>Metode</th>
@@ -256,9 +271,11 @@
                 <td class="fw-bold">{{ $item->nama ?? '-' }}</td>
                 @endunless
                 <td class="fw-bold nowrap">{{ $item->no_tiket ?? '-' }}</td>
+                <td class="text-center nowrap">{{ $item->cabang ?? '-' }}</td>
                 <td class="text-center nowrap">{{ !empty($item->x_tgl_closing) ? \Carbon\Carbon::parse($item->x_tgl_closing)->translatedFormat('d M Y') : '-' }}{!! $jam($item->x_tgl_closing) !!}</td>
                 <td class="text-right nowrap">{{ $biaya > 0 ? 'Rp ' . number_format($biaya, 0, ',', '.') : '-' }}</td>
                 <td class="text-right nowrap">{{ $sparepart > 0 ? 'Rp ' . number_format($sparepart, 0, ',', '.') : '-' }}</td>
+                <td class="text-right nowrap">{{ $item->biaya_transport > 0 ? 'Rp ' . number_format($item->biaya_transport, 0, ',', '.') : '-' }}</td>
                 <td class="text-right nowrap">{{ $diskon > 0 ? "-\u{00A0}Rp " . number_format($diskon, 0, ',', '.') : '-' }}</td>
                 <td class="text-right fw-bold nowrap">{{ $totalBayar > 0 ? 'Rp ' . number_format($totalBayar, 0, ',', '.') : '-' }}</td>
                 <td class="text-center nowrap">{{ $item->metode_pembayaran ?? '-' }}</td>
@@ -284,9 +301,51 @@
             </tr>
             @empty
             <tr>
-                <td colspan="{{ isset($konsumen) ? 14 : 16 }}" class="text-center" style="padding: 15px;">
+                <td colspan="{{ isset($konsumen) ? 16 : 17 }}" class="text-center" style="padding: 15px;">
                     Tidak ada data closing pada periode pencarian ini.
                 </td>
+            </tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <p class="section-subtitle">C. Rincian Biaya per Unit</p>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>No</th>
+                @unless(isset($konsumen))
+                <th>Nama Konsumen</th>
+                @endunless
+                <th>No Tiket</th>
+                <th>Unit</th>
+                <th>Jenis Biaya</th>
+                <th>Keterangan</th>
+                <th>Qty</th>
+                <th>Harga</th>
+                <th>Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($riwayatServis as $index => $item)
+                @foreach($item->rincian as $d)
+                <tr>
+                    <td class="text-center fw-bold">{{ $index + 1 }}</td>
+                    @unless(isset($konsumen))
+                    <td>{{ $item->nama }}</td>
+                    @endunless
+                    <td class="nowrap">{{ $item->no_tiket }}</td>
+                    <td>{{ $item->jenis_unit }} {{ $item->merek }}</td>
+                    <td>{{ $d->jenis === 'Jasa' ? 'Jasa Service' : $d->jenis }}</td>
+                    <td>{{ $d->uraian }}</td>
+                    <td class="text-center">{{ $d->qty }}</td>
+                    <td class="text-right nowrap">Rp {{ number_format($d->harga_satuan, 0, ',', '.') }}</td>
+                    <td class="text-right nowrap fw-bold">Rp {{ number_format($d->subtotal, 0, ',', '.') }}</td>
+                </tr>
+                @endforeach
+            @empty
+            <tr>
+                <td colspan="{{ isset($konsumen) ? 8 : 9 }}" class="text-center">Tidak ada rincian biaya.</td>
             </tr>
             @endforelse
         </tbody>

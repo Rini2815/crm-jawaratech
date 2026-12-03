@@ -61,6 +61,12 @@
         ];
     }
 
+    // Tiket lain milik pelanggan yang sama yang boleh digabung ke tiket ini (hanya di form ubah)
+    $kandidatGabung = ($edit && isset($gabungKandidat))
+        ? collect($gabungKandidat->get($t->id_konsumen, []))->where('id_servis', '!=', $t->id_servis)
+        : collect();
+    $gabungDipilih  = $pakaiOld ? array_map('strval', (array) old('gabung_tiket', [])) : [];
+
     $v         = fn ($k) => $pakaiOld ? old($k, $def[$k] ?? '') : ($def[$k] ?? '');
     $initUnits = $pakaiOld ? old('units', $def['units']) : $def['units'];
     $initNotas = $pakaiOld ? old('notas', $def['notas']) : $def['notas'];
@@ -99,6 +105,10 @@
     .reg-grand { font-size:1.4rem; font-weight:800; color:#1e3a8a; line-height:1.2; }
     .reg-subtotal { font-size:1.05rem; font-weight:700; color:#334155; }
     .reg-error { margin-bottom:14px; padding:10px 14px; background:#fee2e2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:8px; color:#991b1b; font-size:.85rem; }
+    .reg-gabung { margin-bottom:16px; padding:14px 18px 8px; background:#fff; border:1.5px dashed #94a3b8; border-radius:10px; }
+    .reg-gabung-item { display:flex; align-items:flex-start; gap:10px; margin:0 0 8px; padding:8px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer; font-size:.85rem; color:#0f172a; font-weight:500; }
+    .reg-gabung-item input { margin-top:4px; flex-shrink:0; }
+    .reg-gabung-item small { display:block; color:#64748b; }
     .reg-info { margin:-.4rem 0 .9rem; padding:8px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; color:#1e3a8a; font-size:.8rem; }
 
     /* ===== Dialog konfirmasi (gaya sama dengan modal hapus) ===== */
@@ -133,6 +143,8 @@
     .cs-item.cs-selected { color:#1d4ed8; font-weight:700; }
     .cs-item.cs-disabled { color:#94a3b8; cursor:not-allowed; }
     .cs-item.cs-disabled:hover { background:transparent; }
+    /* Pilihan "+ Unit baru": selalu tampil di bagian atas daftar, tidak ikut tersaring pencarian */
+    .cs-item.cs-baru { color:#1d4ed8; font-weight:700; border-bottom:1px dashed #cbd5e1; border-radius:4px 4px 0 0; margin-bottom:2px; }
     .cs-empty { padding:8px 10px; font-size:.85rem; color:#64748b; }
     @media (max-width: 767px) {
         .reg-row, .reg-row-head { grid-template-columns:1fr 70px 1fr 36px; }
@@ -205,18 +217,40 @@
                     <span><i class="fas fa-box-open mr-2"></i>Unit Servis</span>
                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-act="tambah-unit"><i class="fas fa-plus mr-1"></i> Tambah Unit</button>
                 </div>
-                <div class="reg-info">
-                    <i class="fas fa-lightbulb mr-1"></i>
-                    Pelanggan membawa lebih dari satu unit? Pilih <strong>Masuk Nota</strong> yang <strong>sama</strong> untuk menggabung unit dalam satu nota,
-                    atau nota yang <strong>berbeda</strong> untuk nota terpisah. Nota terbit otomatis saat semua unit di nota itu berstatus <strong>Selesai</strong>,
-                    jadi unit boleh diselesaikan bareng atau sendiri-sendiri.
-                </div>
                 <div class="reg-units"></div>
                 <div class="text-center mb-3">
                     <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-act="tambah-unit">
                         <i class="fas fa-plus mr-1"></i> Tambah Unit Lagi
                     </button>
                 </div>
+
+                {{-- ============ 2b. GABUNGKAN TIKET / NOTA LAIN (hanya form ubah) ============ --}}
+                @if($edit)
+                    <div class="reg-gabung">
+                        <div class="reg-sub-judul"><i class="fas fa-object-group mr-1"></i> Gabungkan Tiket / Nota Lain</div>
+
+                        @if($kandidatGabung->isEmpty())
+                            <small class="reg-hint d-block mb-2">
+                                *Belum ada tiket lain milik pelanggan ini yang bisa digabung. Syaratnya: pelanggan sama dan belum ada pembayaran (Belum Lunas, tanpa DP).
+                            </small>
+                        @else
+                            <small class="reg-hint d-block mb-2">
+                                *Nota sudah terlanjur dipisah? Centang tiket di bawah untuk disatukan ke tiket ini. Unit, biaya, dan diskonnya ikut dijumlahkan ke total tiket ini saat disimpan,
+                                lalu nomor tiket dan invoice tiket yang digabung dihapus. Teknisi dan tanggal service mengikuti tiket ini. Hanya tiket pelanggan ini yang belum ada pembayaran (Belum Lunas, tanpa DP) yang bisa digabung.
+                            </small>
+                            @foreach($kandidatGabung as $kd)
+                                <label class="reg-gabung-item">
+                                    <input type="checkbox" name="gabung_tiket[]" value="{{ $kd->id_servis }}" @checked(in_array((string) $kd->id_servis, $gabungDipilih, true))>
+                                    <span>
+                                        <strong>{{ $kd->no_tiket }}</strong>
+                                        &mdash; {{ $kd->units->count() }} unit, biaya Rp {{ number_format((int) $kd->units->sum(fn ($su) => $su->details->sum('subtotal')), 0, ',', '.') }}
+                                        <small>{{ $kd->units->map(fn ($su) => $su->label_unit)->implode(', ') }}</small>
+                                    </span>
+                                </label>
+                            @endforeach
+                        @endif
+                    </div>
+                @endif
 
                 {{-- ============ 3. TEKNISI & PEMBAYARAN PER NOTA ============ --}}
                 <div class="reg-judul mt-4"><span><i class="fas fa-wallet mr-2"></i>Penugasan &amp; Pembayaran</span></div>
@@ -366,7 +400,8 @@
                 tampil = [];
                 Array.prototype.forEach.call(sel.options, function (o) {
                     if (!o.value) return; // lewati opsi placeholder
-                    if (kata && teks(o).toLowerCase().indexOf(kata) === -1) return;
+                    // Pilihan "+ Unit baru" selalu tampil, tidak ikut tersaring oleh kata pencarian
+                    if (o.value !== 'baru' && kata && teks(o).toLowerCase().indexOf(kata) === -1) return;
                     tampil.push(o);
                 });
 
@@ -381,7 +416,7 @@
 
                 tampil.forEach(function (o, i) {
                     var li = document.createElement('li');
-                    li.className = 'cs-item' + (o.value === sel.value ? ' cs-selected' : '') + (o.disabled ? ' cs-disabled' : '');
+                    li.className = 'cs-item' + (o.value === sel.value ? ' cs-selected' : '') + (o.disabled ? ' cs-disabled' : '') + (o.value === 'baru' ? ' cs-baru' : '');
                     li.textContent = teks(o);
                     li.addEventListener('mousedown', function (e) { e.preventDefault(); pilih(o); });
                     li.addEventListener('mouseenter', function () { sorot(i); });
@@ -472,12 +507,14 @@
             var awal = blok.getAttribute('data-awal');
             var h = '<option value="">' + (kid ? '-- Pilih unit milik pelanggan --' : '-- Pilih pelanggan dulu --') + '</option>';
 
+            // "+ Unit baru" ditaruh paling atas supaya mudah ditemukan tanpa perlu menggulir daftar
+            h += '<option value="baru"' + (pilih === 'baru' ? ' selected' : '') + (kid ? '' : ' disabled') + '>+ Unit baru (belum terdaftar)</option>';
+
             unitsOf(kid).forEach(function (u) {
                 var terkunci = u.busy && String(u.id) !== String(awal);
                 h += '<option value="' + esc(u.id) + '"' + (String(u.id) === String(pilih) ? ' selected' : '') + (terkunci ? ' disabled' : '') + '>'
                    + esc(u.label + (u.busy ? ' (sedang diservis)' : '')) + '</option>';
             });
-            h += '<option value="baru"' + (pilih === 'baru' ? ' selected' : '') + (kid ? '' : ' disabled') + '>+ Unit baru (belum terdaftar)</option>';
             sel.innerHTML = h;
             if (sel._csRefresh) sel._csRefresh();   // perbarui tulisan di dropdown pencarian
         }

@@ -88,8 +88,8 @@ class UserGroupController extends Controller
                 ->with('error', 'Data role tidak ditemukan.');
         }
 
-        // Role Super Administrator tidak boleh dihapus
-        if (str_contains(strtolower($role->nama_role), 'admin')) {
+        // Hanya role Super Administrator yang tidak boleh dihapus
+        if (strcasecmp(trim($role->nama_role), 'Super Administrator') === 0) {
             return redirect()->route('hak-akses')
                 ->with('tab', 'hak-akses')
                 ->with('error', "Role '{$roleName}' tidak boleh dihapus.");

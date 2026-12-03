@@ -26,11 +26,16 @@ use Illuminate\Validation\ValidationException;
  * - nota SAMA   -> unit digabung dalam satu tiket/nota (invoice terbit saat semua unit di nota itu Selesai)
  * - nota BEDA   -> dipecah menjadi tiket/nota terpisah (invoice terbit sendiri-sendiri)
  * Closing bareng atau tidak diatur lewat status tiap unit (Pending / Selesai).
+ *
+ * Nota yang terlanjur dipisah bisa disatukan lagi lewat form Ubah ("Gabungkan Tiket / Nota Lain"):
+ * unit milik tiket lain (pelanggan sama, belum ada pembayaran) dipindahkan ke tiket yang sedang diubah,
+ * biaya & diskonnya dijumlahkan, lalu tiket lama yang kosong dihapus. Invoice tiket yang digabung ikut dihapus;
+ * tiket ini memakai invoicenya sendiri, atau terbit invoice baru bila semua unit sudah Selesai.
  */
 class RegistrasiController extends Controller
 {
     private const JENIS_UNIT   = ['AC', 'Dispenser', 'Water Heater', 'Mesin Cuci', 'Lainnya'];
-    private const GARANSI      = [0, 7, 14, 30, 60];
+    private const GARANSI      = [0, 3, 7, 14, 30, 60];
     private const METODE       = ['Tunai', 'QRIS/Transfer'];
     private const STATUS_BAYAR = ['Belum Lunas', 'DP', 'Lunas'];
     private const BATAS_RUPIAH = 2000000000;
@@ -120,6 +125,16 @@ class RegistrasiController extends Controller
                                     ->groupBy('id_servis_unit')
                                     ->pluck('tgl', 'id_servis_unit')
                                     ->all(),
+            // tiket yang boleh digabung ke tiket lain (form ubah): belum ada pembayaran (invoice boleh sudah terbit),
+            // dikelompokkan per pelanggan
+            'gabungKandidat' => Servis::with(['units.unit', 'units.details'])
+                                    ->where('status_pembayaran', 'Belum Lunas')
+                                    ->where(function ($q) {
+                                        $q->whereNull('jumlah_dp')->orWhere('jumlah_dp', 0);
+                                    })
+                                    ->orderBy('id_servis')
+                                    ->get()
+                                    ->groupBy('id_konsumen'),
             'garansiList'    => self::GARANSI,
             'noTiketBerikut' => $this->buatNoTiket(),
         ]);
@@ -151,8 +166,13 @@ class RegistrasiController extends Controller
 
         $daftar = DB::transaction(fn () => $this->simpanSemua($servis, $data));
 
+        $pesan = $this->pesanHasil($daftar, 'diperbarui');
+        if ($data['gabung']->isNotEmpty()) {
+            $pesan .= ' Tiket ' . $data['gabung']->pluck('no_tiket')->implode(', ') . ' digabung ke nota ini.';
+        }
+
         return redirect()->route('registrasi-servis.index')
-            ->with('success', $this->pesanHasil($daftar, 'diperbarui'));
+            ->with('success', $pesan);
     }
 
     /**
@@ -337,12 +357,65 @@ class RegistrasiController extends Controller
             ];
         }
 
+        // ---- Tiket lain yang digabungkan ke tiket ini (hanya saat ubah) ----
+        $gabung   = collect();
+        $idGabung = collect($v['gabung_tiket'] ?? [])->map(fn ($x) => (int) $x)->unique()->values();
+
+        if ($servis && $idGabung->isNotEmpty()) {
+            $gabung = Servis::with('units.details')->whereIn('id_servis', $idGabung->all())->get();
+
+            if ($gabung->count() !== $idGabung->count()) {
+                $err['gabung_tiket'] = 'Tiket yang akan digabung tidak ditemukan.';
+            } else {
+                foreach ($gabung as $g2) {
+                    if ((int) $g2->id_servis === (int) $servis->id_servis) {
+                        $err['gabung_tiket'] = 'Tiket tidak bisa digabung dengan dirinya sendiri.';
+                    } elseif ((int) $g2->id_konsumen !== (int) $konsumen->id_konsumen) {
+                        $err['gabung_tiket'] = "Tiket {$g2->no_tiket} milik pelanggan lain, jadi tidak bisa digabung.";
+                    } elseif ($g2->status_pembayaran !== 'Belum Lunas' || (int) $g2->jumlah_dp > 0) {
+                        $err['gabung_tiket'] = "Tiket {$g2->no_tiket} sudah ada pembayaran (DP/Lunas), jadi tidak bisa digabung.";
+                    }
+                }
+            }
+        }
+
+        // Biaya, diskon, dan status unit dari tiket yang digabung (ikut dihitung di nota tiket ini)
+        $ekstra = ['subtotal' => 0, 'diskon' => 0, 'pending' => false, 'tgl' => null];
+        foreach ($gabung as $g2) {
+            $ekstra['diskon'] += (int) $g2->diskon;
+
+            foreach ($g2->units as $su2) {
+                $ekstra['subtotal'] += (int) $su2->details->sum('subtotal');
+
+                if ($su2->status !== 'Selesai') {
+                    $ekstra['pending'] = true;
+                } else {
+                    $t2 = $this->tanggalSelesai($su2);
+                    if ($t2 && (!$ekstra['tgl'] || $t2->gt($ekstra['tgl']))) {
+                        $ekstra['tgl'] = $t2->copy();
+                    }
+                }
+            }
+        }
+
         // ---- Kelompokkan unit per NOTA, lalu cek diskon, total, dan pembayaran tiap nota ----
         $kelompok = [];
         foreach ($units as $un) {
             $kelompok[$un['nota']][] = $un;
         }
         ksort($kelompok);
+
+        // Nota yang dipegang tiket ini (sama dengan aturan di simpanSemua): berisi unit lamanya, kalau tidak ada nota pertama
+        $kunciUtamaV = array_key_first($kelompok);
+        if ($servis) {
+            $idLamaV = $servis->units->pluck('id_servis_unit')->all();
+            foreach ($units as $un) {
+                if ($un['id_servis_unit'] && in_array($un['id_servis_unit'], $idLamaV, true)) {
+                    $kunciUtamaV = $un['nota'];
+                    break;
+                }
+            }
+        }
 
         $banyakNota = count($kelompok);
         $groups     = [];
@@ -358,7 +431,15 @@ class RegistrasiController extends Controller
 
             $subtotal = array_sum(array_column($anggota, 'subtotal'));
             $diskon   = (int) ($cfg['diskon'] ?? 0);
-            $total    = $subtotal - $diskon;
+
+            // Tiket yang digabung ikut masuk ke nota yang dipegang tiket ini
+            $adaGabung = $gabung->isNotEmpty() && $k === $kunciUtamaV;
+            if ($adaGabung) {
+                $subtotal += $ekstra['subtotal'];
+                $diskon   += $ekstra['diskon'];
+            }
+
+            $total = $subtotal - $diskon;
 
             if ($diskon > $subtotal) {
                 $err["notas.$k.diskon"] = "{$awal}diskon tidak boleh melebihi total biaya.";
@@ -372,6 +453,9 @@ class RegistrasiController extends Controller
             $dp          = (int) ($cfg['jumlah_dp'] ?? 0);
             $metode      = !empty($cfg['metode_pembayaran']) ? $cfg['metode_pembayaran'] : null;
 
+            if ($adaGabung && $statusBayar === 'Lunas') {
+                $err["notas.$k.status_pembayaran"] = "{$awal}status bayar tidak bisa Lunas saat menggabung tiket lain yang belum dibayar. Pilih Belum Lunas atau DP.";
+            }
             if (in_array($statusBayar, ['DP', 'Lunas'], true) && !$metode) {
                 $err["notas.$k.metode_pembayaran"] = "{$awal}metode bayar wajib dipilih jika status bayar DP atau Lunas.";
             }
@@ -380,13 +464,15 @@ class RegistrasiController extends Controller
             }
 
             $groups[$k] = [
-                'units'        => $anggota,
-                'subtotal'     => $subtotal,
-                'diskon'       => $diskon,
-                'total'        => $total,
-                'metode'       => $metode,
-                'status_bayar' => $statusBayar,
-                'jumlah_dp'    => $dp,
+                'units'          => $anggota,
+                'subtotal'       => $subtotal,
+                'diskon'         => $diskon,
+                'total'          => $total,
+                'metode'         => $metode,
+                'status_bayar'   => $statusBayar,
+                'jumlah_dp'      => $dp,
+                'ekstra_pending' => $adaGabung ? $ekstra['pending'] : false,
+                'ekstra_tgl'     => $adaGabung ? $ekstra['tgl'] : null,
             ];
         }
 
@@ -402,6 +488,7 @@ class RegistrasiController extends Controller
             'tgl_masuk'      => $tglMasuk,
             'units'          => $units,
             'groups'         => $groups,
+            'gabung'         => $gabung,
         ];
     }
 
@@ -415,6 +502,7 @@ class RegistrasiController extends Controller
      * - Tambah baru : tiap nota menjadi satu tiket (tr_servis) sendiri.
      * - Ubah        : tiket yang sedang diedit memegang nota yang berisi unit-unit lamanya;
      *                 nota lain (hasil pemisahan) dibuatkan tiket baru dan unitnya dipindahkan.
+     * - Gabung      : unit dari tiket lain yang dicentang dipindahkan ke tiket yang sedang diedit.
      *
      * @return Servis[] daftar tiket hasil simpan
      */
@@ -461,6 +549,11 @@ class RegistrasiController extends Controller
 
             $this->simpanNota($tiket, $d, $d['groups'][$k], $lama, $dipakai);
 
+            // Gabungkan tiket lain (nota yang terlanjur dipisah) ke tiket yang sedang diedit
+            if ($servis && $k === $kunciUtama && $d['gabung']->isNotEmpty()) {
+                $this->gabungkanTiket($servis, $d['gabung']);
+            }
+
             $hasil[] = $tiket->fresh();
         }
 
@@ -471,6 +564,18 @@ class RegistrasiController extends Controller
         }
 
         return $hasil;
+    }
+
+    /**
+     * Pindahkan semua unit dari tiket-tiket lain ke tiket utama, lalu hapus tiket lama yang sudah kosong.
+     * Rincian biaya, riwayat status, dan follow-up menempel ke unit, jadi ikut pindah. Harus dipanggil di dalam transaksi.
+     */
+    private function gabungkanTiket(Servis $utama, Collection $daftar): void
+    {
+        $ids = $daftar->pluck('id_servis')->all();
+
+        ServisUnit::whereIn('id_servis', $ids)->update(['id_servis' => $utama->id_servis]);
+        Servis::whereIn('id_servis', $ids)->delete();   // tiket lama sudah tidak punya unit
     }
 
     /**
@@ -611,9 +716,22 @@ class RegistrasiController extends Controller
             $dipakai[] = $row->id_servis_unit;
         }
 
+        // Unit dari tiket yang digabung ikut menentukan: invoice baru terbit kalau semuanya Selesai
+        if (!empty($g['ekstra_pending'])) {
+            $semuaSelesai = false;
+        }
+        if (!empty($g['ekstra_tgl']) && (!$tglTerakhir || $g['ekstra_tgl']->gt($tglTerakhir))) {
+            $tglTerakhir = $g['ekstra_tgl']->copy();
+        }
+
         // 6. Header nota: pelanggan, tanggal, diskon, grand total, pembayaran, invoice
         //    Invoice terbit otomatis saat SEMUA unit pada nota ini berstatus Selesai.
         $noInvoice = $servis->no_invoice ?: ($semuaSelesai ? $this->buatNoInvoice($tglTerakhir ?: now()) : null);
+
+        // Bila tiket yang digabung membawa unit yang belum Selesai, invoice ditarik dulu sampai semua unit Selesai
+        if (!empty($g['ekstra_pending'])) {
+            $noInvoice = null;
+        }
 
         $servis->update(array_merge([
             'id_cabang'         => $d['cabang']->id_cabang,
@@ -735,6 +853,10 @@ class RegistrasiController extends Controller
             'cabang_lainnya'    => 'nullable|string|max:45',
             'teknisi'           => 'required|string|max:45|exists:ms_teknisi,nama_teknisi',
 
+            // Tiket lain yang digabung ke tiket ini (hanya dipakai di form ubah)
+            'gabung_tiket'      => 'nullable|array',
+            'gabung_tiket.*'    => 'integer',
+
             // Pembayaran per nota (kunci = nomor nota yang dipilih di tiap unit)
             'notas'                         => 'required|array|min:1',
             'notas.*.diskon'                => 'nullable|integer|min:0|max:999999999',
@@ -772,6 +894,8 @@ class RegistrasiController extends Controller
             'id_cabang'                  => 'Cabang',
             'cabang_lainnya'             => 'Nama cabang',
             'teknisi'                    => 'Teknisi',
+            'gabung_tiket'               => 'Tiket yang digabung',
+            'gabung_tiket.*'             => 'Tiket yang digabung',
             'notas'                      => 'Data pembayaran',
             'notas.*.diskon'             => 'Diskon',
             'notas.*.metode_pembayaran'  => 'Metode bayar',

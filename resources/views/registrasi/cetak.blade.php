@@ -41,8 +41,12 @@
         .pt .kontak { margin-top: 3px; font-size: 10px; line-height: 1.55; color: #334155; }
         .pt .kontak strong { color: var(--navy); }
 
-        .brands { margin: 8px 0 8px; padding: 5px 0; border-top: 1px solid var(--garis); border-bottom: 1px solid var(--garis); text-align: center; font-size: 10px; color: #475569; }
-        .brands b { margin: 0 7px; font-size: 11px; font-weight: 800; letter-spacing: .5px; color: var(--tosca); }
+        .brands { margin: 8px 0 8px; padding: 6px 0 7px; border-top: 1px solid var(--garis); border-bottom: 1px solid var(--garis); display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 14px; }
+        .brands .brands-judul { flex-basis: 100%; text-align: center; font-size: 10px; font-weight: 600; color: #475569; }
+        /* Logo di file berupa gambar persegi dengan banyak ruang putih: dipotong ke bagian tengah agar logo terlihat jelas */
+        .brands img { width: 84px; height: 26px; object-fit: cover; object-position: center; display: block; mix-blend-mode: multiply; }
+        .brands img.tinggi { height: 44px; }   /* gambar gabungan Midea + Toshiba (dua logo bertumpuk) */
+        .brands b { font-size: 11px; font-weight: 800; letter-spacing: .5px; color: var(--tosca); }
 
         /* Judul */
         .judul { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
@@ -128,8 +132,19 @@
     </div>
 
     <div class="brands">
-        Authorized Service Center of :
-        <b>AIWA</b><b>SANKEN</b><b>GREE</b><b>CHANGHONG</b><b>MODENA</b><b>MIDEA</b><b>TOSHIBA</b>
+        <span class="brands-judul">Authorized Service Center of :</span>
+        {{-- File logo ada di public/image/ (satu folder dengan logo.png). "toshiba" berisi logo Midea + Toshiba sekaligus --}}
+        @foreach([
+            ['aiwa',      'AIWA',              ''],
+            ['sanken',    'SANKEN',            ''],
+            ['gree',      'GREE',              ''],
+            ['changhong', 'CHANGHONG',         ''],
+            ['modena',    'MODENA',            ''],
+            ['toshiba',   'MIDEA &amp; TOSHIBA', 'tinggi'],
+        ] as [$berkas, $namaMerek, $kelas])
+            <img src="{{ asset('image/' . $berkas . '.png') }}" alt="{!! $namaMerek !!}" class="{{ $kelas }}"
+                 onerror="var l=['jpg','jpeg','webp'],c=+(this.dataset.c||0); if(c<l.length){this.dataset.c=c+1; this.src=this.src.replace(/\.\w+$/,'.'+l[c]);} else {var t=document.createElement('b'); t.textContent=this.alt; this.replaceWith(t);}">
+        @endforeach
     </div>
 
     {{-- JUDUL + NOMOR TIKET --}}

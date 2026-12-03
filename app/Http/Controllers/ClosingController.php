@@ -23,7 +23,9 @@ class ClosingController extends Controller
 
     public function index(Request $request)
     {
-        $query = Servis::with(['units.unit', 'konsumen', 'teknisi'])
+        // Tanggal closing ikut diambil sebagai kolom "tanggal_closing" (dipakai kolom TGL CLOSING di tabel)
+        $query = Servis::selectRaw('tr_servis.*, ' . self::TGL_CLOSING_SQL . ' AS tanggal_closing')
+            ->with(['units.unit', 'konsumen', 'teknisi'])
             ->whereNotNull('no_invoice')
             ->orderByRaw(self::TGL_CLOSING_SQL . ' DESC')
             ->orderByDesc('id_servis');
@@ -67,6 +69,11 @@ class ClosingController extends Controller
         }
 
         $closing = $query->get();
+
+        // Tanggal closing dari SQL berupa teks: jadikan Carbon supaya view bisa memakai ->format()
+        $closing->each(function ($c) {
+            $c->setAttribute('tanggal_closing', $c->tanggal_closing ? Carbon::parse($c->tanggal_closing) : null);
+        });
 
         // Kartu statistik: dihitung dari seluruh data (tidak terpengaruh filter)
         $totalTransaksi = Servis::whereNotNull('no_invoice')->count();

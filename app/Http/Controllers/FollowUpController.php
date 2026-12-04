@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cabang;
 use App\Models\FollowUp;
 use App\Models\ServisUnit;
 use Carbon\Carbon;
@@ -22,8 +23,18 @@ class FollowUpController extends Controller
             $urut = 'terbaru';
         }
 
+        // Admin cabang hanya melihat follow-up konsumen cabangnya (diatur oleh scope di model FollowUp).
+        // Owner & Digital Marketing (id_cabang kosong) melihat semua dan boleh memilih filter cabang sendiri.
+        $bolehFilterCabang = auth()->user()->id_cabang === null;
+        $filterCabang      = $bolehFilterCabang ? (string) $request->query('id_cabang', '') : '';
+        $daftarCabang      = $bolehFilterCabang ? Cabang::orderBy('id_cabang')->get() : collect();
+
         $query = FollowUp::with(['unit.konsumen'])
             ->where('kategori', 'Happy Call');
+
+        if ($filterCabang !== '') {
+            $query->whereHas('unit.konsumen', fn ($k) => $k->where('id_cabang', (int) $filterCabang));
+        }
 
         if ($urut === 'terlama') {
             $query->orderBy('tanggal_jadwal')->orderBy('id_follow_up');
@@ -77,7 +88,8 @@ class FollowUpController extends Controller
         $jadwalUlang     = $agenda->where('status', 'Perlu Jadwal Ulang')->count();
 
         return view('followup.index', compact(
-            'agenda', 'totalAgenda', 'belumDihubungi', 'sudahDihubungi', 'jadwalUlang', 'urut'
+            'agenda', 'totalAgenda', 'belumDihubungi', 'sudahDihubungi', 'jadwalUlang', 'urut',
+            'bolehFilterCabang', 'daftarCabang', 'filterCabang'
         ));
     }
 
@@ -156,6 +168,7 @@ class FollowUpController extends Controller
     /**
      * Buat agenda Happy Call (H+3 setelah closing) untuk unit Selesai yang belum punya agenda.
      * Aman dijalankan berulang: unit yang sudah punya agenda dilewati.
+     * Admin cabang hanya menyinkronkan unit cabangnya (scope di model ServisUnit).
      */
     private function sinkronHappyCall(): void
     {

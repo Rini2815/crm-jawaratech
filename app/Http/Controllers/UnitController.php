@@ -88,6 +88,7 @@ class UnitController extends Controller
             $query->orderByDesc('created_at')->orderByDesc('id_unit');
         }
 
+        // Admin cabang hanya melihat unit milik konsumen cabangnya (diatur oleh scope di model Unit)
         $unit = $query->get();
 
         // Urut abjad berdasarkan nama pemilik (nama berasal dari relasi, jadi diurutkan di sini)
@@ -124,7 +125,16 @@ class UnitController extends Controller
     public function store(Request $request)
     {
         $request->validate(array_merge([
-            'konsumen_id' => 'required|exists:ms_konsumen,id_konsumen',
+            // Pemilik unit dicek lewat model Konsumen (ikut scope cabang), bukan langsung ke tabel,
+            // supaya admin cabang tidak bisa memakai id konsumen milik cabang lain
+            'konsumen_id' => [
+                'required',
+                function ($atribut, $nilai, $gagal) {
+                    if (!Konsumen::where('id_konsumen', $nilai)->exists()) {
+                        $gagal('Konsumen yang dipilih tidak ditemukan.');
+                    }
+                },
+            ],
         ], $this->aturan()), $this->pesan());
 
         $lainnya = $request->jenis_unit === 'Lainnya';
@@ -256,7 +266,6 @@ class UnitController extends Controller
     {
         return [
             'konsumen_id.required'            => 'Pemilik unit wajib dipilih.',
-            'konsumen_id.exists'              => 'Konsumen yang dipilih tidak ditemukan.',
             'jenis_unit.required'             => 'Jenis unit wajib dipilih.',
             'jenis_unit.in'                   => 'Jenis unit tidak valid.',
             'jenis_unit_lainnya.required_if'  => 'Nama jenis unit wajib diisi jika memilih Lainnya.',

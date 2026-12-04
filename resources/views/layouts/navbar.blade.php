@@ -1,6 +1,6 @@
 <nav class="sb-topnav navbar navbar-expand navbar-dark" style="background: linear-gradient(135deg, #12161f 0%, #0d1b2a 40%, #450a10 100%) !important; border-bottom: 4px solid #525363bc !important; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4);">
-    <!-- Logo & Brand di Pojok Kiri Atas -->
-    <a class="navbar-brand ps-3 fw-bold d-flex align-items-center" href="{{ route('service-jobs.index') ?? '#' }}">
+    <!-- Logo & Brand di Pojok Kiri Atas (ke Dashboard, terbuka untuk semua role) -->
+    <a class="navbar-brand ps-3 fw-bold d-flex align-items-center" href="{{ route('dashboard') }}">
         <img src="{{ asset('image/logo.png') }}" alt="Logo" style="width: 32px; height: 32px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; margin-right: 10px;">
         <span>CRM Jawaratech</span>
     </a>
@@ -16,19 +16,48 @@
         
         <!-- 1. ICON LONCENG NOTIFIKASI CRM (SUDAH DINAMIS) -->
         @php
-            $notifList = \Illuminate\Support\Facades\DB::table('tr_follow_up')
+            $nbU = auth()->user();
+            $nbRoleNama = trim((string) ($nbU->role ?? ''));
+            $nbIsSuper = strcasecmp($nbRoleNama, 'Super Administrator') === 0;
+
+            // Cabang akun (kosong = Owner / Digital Marketing, melihat semua cabang)
+            $nbCabang = $nbU->id_cabang ?? null;
+
+            // Antrean follow-up yang belum dihubungi.
+            // Admin cabang: hanya konsumen cabangnya (tr_follow_up -> ms_unit -> ms_konsumen.id_cabang)
+            $nbBase = \Illuminate\Support\Facades\DB::table('tr_follow_up')
                 ->join('ms_unit', 'tr_follow_up.id_unit', '=', 'ms_unit.id_unit')
                 ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
-                ->where('tr_follow_up.status', 'Belum Dihubungi')
+                ->where('tr_follow_up.status', 'Belum Dihubungi');
+
+            if ($nbCabang) {
+                $nbBase->where('ms_konsumen.id_cabang', $nbCabang);
+            }
+
+            $notifList = (clone $nbBase)
                 ->select('ms_konsumen.nama', 'ms_unit.jenis_unit', 'ms_unit.merek', 'tr_follow_up.tanggal_jadwal', 'ms_konsumen.no_whatsapp')
                 ->orderBy('tr_follow_up.tanggal_jadwal', 'asc')
                 ->take(4) // Tampilkan maksimal 4 notif terbaru di dropdown
                 ->get();
-                
-            $globalNotifCount = \Illuminate\Support\Facades\DB::table('tr_follow_up')->where('status', 'Belum Dihubungi')->count();
+
+            $globalNotifCount = (clone $nbBase)->count();
+
+            // Apakah role ini boleh membuka menu Pengingat Perawatan (Superadmin selalu boleh)
+            $nbBolehPengingat = $nbIsSuper;
+            if (!$nbIsSuper) {
+                try {
+                    $nbBolehPengingat = \Illuminate\Support\Facades\DB::table('ms_hak_akses')
+                        ->where('id_role', $nbU->id_role)
+                        ->where('modul', 'pengingat-perawatan')
+                        ->where('aksi', 'lihat')
+                        ->exists();
+                } catch (\Throwable $e) {
+                    $nbBolehPengingat = false;
+                }
+            }
 
             // Tujuan klik notifikasi: halaman Pengingat Perawatan (jika role berizin), selain itu halaman Notifikasi
-            $nbUrlPengingat = auth()->user()->hasMenu('pengingat-perawatan')
+            $nbUrlPengingat = $nbBolehPengingat
                 ? route('schedules.index')
                 : route('notifications.index');
         @endphp

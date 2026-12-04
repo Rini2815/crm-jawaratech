@@ -11,12 +11,15 @@ class TeknisiController extends Controller
 {
     public function index()
     {
+        // Admin cabang: teknisi cabangnya + teknisi bersama (diatur oleh scope di model)
         $teknisi = Teknisi::orderBy('nama_teknisi')->get();
 
         // Jumlah tiket per teknisi: total dan yang masih berjalan (ada unit berstatus Pending)
+        // Admin cabang hanya menghitung tiket cabangnya sendiri
         $statistik = DB::table('tr_servis')
             ->leftJoin('tr_servis_unit', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
             ->whereNotNull('tr_servis.id_teknisi')
+            ->when(auth()->user()->id_cabang, fn ($q, $idCabang) => $q->where('tr_servis.id_cabang', $idCabang))
             ->select(
                 'tr_servis.id_teknisi',
                 DB::raw('COUNT(DISTINCT tr_servis.id_servis) as total'),
@@ -43,6 +46,7 @@ class TeknisiController extends Controller
             'nama_teknisi' => ['required', 'string', 'max:45', 'unique:ms_teknisi,nama_teknisi'],
         ], $this->pesan());
 
+        // id_cabang diisi otomatis oleh model: admin cabang = cabangnya, owner = bersama (kosong)
         Teknisi::create(['nama_teknisi' => $request->nama_teknisi]);
 
         return redirect()->route('data-teknisi.index')
@@ -52,6 +56,10 @@ class TeknisiController extends Controller
     public function update(Request $request, $id)
     {
         $teknisi = Teknisi::findOrFail($id);
+
+        if ($tolak = $this->tolakJikaTeknisiBersama($teknisi)) {
+            return $tolak;
+        }
 
         $request->merge(['nama_teknisi' => trim((string) $request->nama_teknisi)]);
 
@@ -72,6 +80,10 @@ class TeknisiController extends Controller
     {
         $teknisi = Teknisi::findOrFail($id);
 
+        if ($tolak = $this->tolakJikaTeknisiBersama($teknisi)) {
+            return $tolak;
+        }
+
         // Tiket servis merujuk ke teknisi, jadi tolak jika sudah punya riwayat
         if (DB::table('tr_servis')->where('id_teknisi', $teknisi->id_teknisi)->exists()) {
             return redirect()->route('data-teknisi.index')
@@ -83,6 +95,20 @@ class TeknisiController extends Controller
 
         return redirect()->route('data-teknisi.index')
             ->with('success', "Teknisi {$nama} berhasil dihapus.");
+    }
+
+    /**
+     * Teknisi bersama (id_cabang kosong) hanya boleh diubah/dihapus owner.
+     * Admin cabang boleh memilihnya di dropdown, tapi tidak boleh mengubahnya.
+     */
+    private function tolakJikaTeknisiBersama(Teknisi $teknisi)
+    {
+        if (auth()->user()->id_cabang !== null && $teknisi->id_cabang === null) {
+            return redirect()->route('data-teknisi.index')
+                ->with('error', "Teknisi {$teknisi->nama_teknisi} dipakai bersama semua cabang, hanya owner yang bisa mengubah atau menghapusnya.");
+        }
+
+        return null;
     }
 
     private function pesan(): array

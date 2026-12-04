@@ -500,23 +500,48 @@
             Array.prototype.forEach.call(root.querySelectorAll('select[data-cari]'), buatCari);
         }
 
+        // ---------- daftar id unit yang sudah dipilih di blok unit LAIN (supaya tidak dobel) ----------
+        function idTerpakai(form, kecuali) {
+            var hasil = [];
+            form.querySelectorAll('.reg-unit').forEach(function (b) {
+                if (b === kecuali) return;
+                var s = b.querySelector('[data-role="pilih-unit"]');
+                var v = s ? s.value : '';
+                if (v && v !== 'baru') hasil.push(String(v));
+            });
+            return hasil;
+        }
+
         // ---------- isi dropdown "Nama Unit" sesuai pelanggan ----------
         function isiPilihUnit(form, blok, pilih) {
             var sel  = blok.querySelector('[data-role="pilih-unit"]');
             var kid  = form.querySelector('[name="konsumen_id"]').value;
             var awal = blok.getAttribute('data-awal');
+            var terpakai = idTerpakai(form, blok);   // unit yang sudah dipilih di blok unit lain
             var h = '<option value="">' + (kid ? '-- Pilih unit milik pelanggan --' : '-- Pilih pelanggan dulu --') + '</option>';
 
             // "+ Unit baru" ditaruh paling atas supaya mudah ditemukan tanpa perlu menggulir daftar
             h += '<option value="baru"' + (pilih === 'baru' ? ' selected' : '') + (kid ? '' : ' disabled') + '>+ Unit baru (belum terdaftar)</option>';
 
             unitsOf(kid).forEach(function (u) {
+                // Unit yang sudah dipilih di unit lain tidak ditampilkan lagi (kecuali pilihan blok ini sendiri)
+                if (terpakai.indexOf(String(u.id)) !== -1 && String(u.id) !== String(pilih)) return;
+
                 var terkunci = u.busy && String(u.id) !== String(awal);
                 h += '<option value="' + esc(u.id) + '"' + (String(u.id) === String(pilih) ? ' selected' : '') + (terkunci ? ' disabled' : '') + '>'
                    + esc(u.label + (u.busy ? ' (sedang diservis)' : '')) + '</option>';
             });
             sel.innerHTML = h;
             if (sel._csRefresh) sel._csRefresh();   // perbarui tulisan di dropdown pencarian
+        }
+
+        // ---------- bangun ulang dropdown "Nama Unit" di semua blok (pilihan masing-masing dipertahankan) ----------
+        function segarkanPilihan(form, kecuali) {
+            form.querySelectorAll('.reg-unit').forEach(function (b) {
+                if (b === kecuali) return;
+                var cur = b.querySelector('[data-role="pilih-unit"]').value;
+                isiPilihUnit(form, b, cur);
+            });
         }
 
         // ---------- tampilkan/sembunyikan bagian unit baru & jenis "Lainnya" ----------
@@ -814,6 +839,7 @@
             var units = daftar(data.units);
             if (!units.length) units = [{}];
             units.forEach(function (d) { tambahUnit(form, d || {}); });
+            segarkanPilihan(form);   // setelah semua unit terbentuk, sembunyikan unit yang sudah dipilih di blok lain
             aktifkanCari(form);   // kolom pencarian untuk dropdown pelanggan & teknisi
 
             nomorUnit(form);
@@ -838,7 +864,10 @@
                         aturUnit(b);
                     });
                 } else if (el.matches && el.matches('[data-role="pilih-unit"], [data-role="jenis-unit"]')) {
-                    aturUnit(el.closest('.reg-unit'));
+                    var blokUbah = el.closest('.reg-unit');
+                    aturUnit(blokUbah);
+                    // Unit yang baru dipilih tidak boleh muncul lagi di dropdown unit lain
+                    if (el.matches('[data-role="pilih-unit"]')) segarkanPilihan(form, blokUbah);
                 } else if (el.matches && el.matches('[data-role="nota"]')) {
                     el.setAttribute('data-nilai', el.value);
                     sinkronNota(form);
@@ -887,6 +916,7 @@
                             tombolYa: 'Ya, Hapus'
                         }, function () {
                             blokDel.remove();
+                            segarkanPilihan(form);   // unit milik blok yang dihapus kembali muncul di dropdown unit lain
                             nomorUnit(form);
                             isiOpsiNota(form);
                             sinkronNota(form);

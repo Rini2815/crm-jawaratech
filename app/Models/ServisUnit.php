@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\CabangScope;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -22,6 +23,12 @@ class ServisUnit extends Model
         'tanggal_estimasi_selesai' => 'date',
         'garansi_berakhir'         => 'date',
     ];
+
+    protected static function booted()
+    {
+        // Terfilter lewat tiket servis induknya
+        static::addGlobalScope(new CabangScope('servis'));
+    }
 
     public function servis()
     {

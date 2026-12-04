@@ -11,10 +11,12 @@ class NotificationController extends Controller
     public function index()
     {
         // Hanya tampilkan yang BELUM dihubungi. Yang sudah dihubungi otomatis hilang.
+        // Admin cabang hanya melihat follow-up milik konsumen cabangnya.
         $rawNotifs = DB::table('tr_follow_up')
             ->join('ms_unit', 'tr_follow_up.id_unit', '=', 'ms_unit.id_unit')
             ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
             ->where('tr_follow_up.status', 'Belum Dihubungi')   // <-- BARU
+            ->when(auth()->user()->id_cabang, fn ($q, $idCabang) => $q->where('ms_konsumen.id_cabang', $idCabang))
             ->select(
                 'tr_follow_up.*',
                 'ms_konsumen.nama as nama_pelanggan',
@@ -76,12 +78,21 @@ class NotificationController extends Controller
     /**
      * BARU: dipanggil saat tombol Chat diklik. Tandai agenda sebagai "Sudah Dihubungi"
      * sehingga notifikasi otomatis hilang / berkurang.
+     * Admin cabang hanya bisa menandai follow-up milik cabangnya.
      */
     public function tandaiDihubungi($id)
     {
         DB::table('tr_follow_up')
             ->where('id_follow_up', $id)
             ->where('status', 'Belum Dihubungi')
+            ->when(auth()->user()->id_cabang, function ($q, $idCabang) {
+                $q->whereIn('id_unit', function ($sub) use ($idCabang) {
+                    $sub->select('ms_unit.id_unit')
+                        ->from('ms_unit')
+                        ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
+                        ->where('ms_konsumen.id_cabang', $idCabang);
+                });
+            })
             ->update([
                 'status'       => 'Sudah Dihubungi',
                 'waktu_kontak' => now(),

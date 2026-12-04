@@ -68,7 +68,28 @@ Route::middleware('auth')->group(function () {
     Route::middleware(CekMenu::class . ':superadmin')->group(function () {
         Route::get('/kelola-akun-tim', [ProfileController::class, 'manageUsers'])->name('team.manage');
 
-        // --- MANAJEMEN PENGGUNA ---
+        // --- Switch Profile (Impersonate) ---
+        // MASIH KHUSUS SUPERADMIN. Jangan dipindah ke CekMenu ':switch-profile'
+        // sebelum ProfileAuthController dibatasi (tidak boleh masuk ke Super Administrator
+        // atau cabang lain), kalau tidak admin cabang bisa naik jadi Owner.
+        Route::get('/users/profile-auth', [ProfileAuthController::class, 'index'])->name('users.profile-auth');
+        Route::post('/users/impersonate/{id}', [ProfileAuthController::class, 'impersonate'])->name('users.impersonate');
+
+        // --- Rute User Group / Kelola Role (Hak Akses) ---
+        // Tetap khusus Superadmin: kalau tidak, admin cabang bisa mencentang semua menu untuk dirinya.
+        Route::get('/user-group', [UserGroupController::class, 'index'])->name('user-group.index');
+        Route::post('/user-group/update', [UserGroupController::class, 'update'])->name('user-group.update');
+        Route::post('/user-group/store', [UserGroupController::class, 'store'])->name('user-group.store');
+        Route::delete('/user-group/{roleName}', [UserGroupController::class, 'destroy'])->name('user-group.destroy');
+    });
+
+    // =====================================================================
+    // C. DAPAT DIATUR LEWAT MATRIKS HAK AKSES
+    // =====================================================================
+
+    // --- Manajemen Pengguna --- (sekarang lewat matriks; Superadmin tetap full)
+    // Untuk non-Superadmin, UserManagementController membatasi ke cabangnya sendiri.
+    Route::middleware(CekMenu::class . ':manajemen-pengguna')->group(function () {
         Route::get('/data-pengguna', [UserManagementController::class, 'index'])->name('data-pengguna.index');
         Route::get('/hak-akses', [UserManagementController::class, 'index'])->name('hak-akses');
 
@@ -79,21 +100,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/hak-akses/tambah', [UserManagementController::class, 'store'])->name('simpan-pengguna');
         Route::put('/hak-akses/{id}', [UserManagementController::class, 'update'])->name('update-pengguna');
         Route::delete('/hak-akses/{id}', [UserManagementController::class, 'destroy'])->name('hapus-pengguna');
-
-        // --- Switch Profile (Impersonate) ---
-        Route::get('/users/profile-auth', [ProfileAuthController::class, 'index'])->name('users.profile-auth');
-        Route::post('/users/impersonate/{id}', [ProfileAuthController::class, 'impersonate'])->name('users.impersonate');
-
-        // --- Rute User Group / Kelola Role ---
-        Route::get('/user-group', [UserGroupController::class, 'index'])->name('user-group.index');
-        Route::post('/user-group/update', [UserGroupController::class, 'update'])->name('user-group.update');
-        Route::post('/user-group/store', [UserGroupController::class, 'store'])->name('user-group.store');
-        Route::delete('/user-group/{roleName}', [UserGroupController::class, 'destroy'])->name('user-group.destroy');
     });
-
-    // =====================================================================
-    // C. DAPAT DIATUR LEWAT MATRIKS HAK AKSES
-    // =====================================================================
 
     // --- Data Konsumen ---
     Route::middleware(CekMenu::class . ':data-konsumen')->group(function () {

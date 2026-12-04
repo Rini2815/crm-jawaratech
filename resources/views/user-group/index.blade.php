@@ -53,6 +53,13 @@ body, html {
     height: 1.3em;
     cursor: pointer;
 }
+.menu-warn {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: #b45309;
+    margin-top: 2px;
+}
 
 /* ===== Modal Konfirmasi Hapus (Custom) ===== */
 .hapus-overlay {
@@ -270,8 +277,9 @@ body, html {
                         <tbody style="font-weight: 500;">
                             @php
                                 // Kunci menu HARUS sama dengan yang dipakai CekMenu di routes/web.php.
-                                // Dashboard & profil terbuka untuk semua user login; Manajemen Pengguna,
-                                // User Group, dan Switch Profile khusus Superadmin (tidak ada di matriks).
+                                // Dashboard & profil terbuka untuk semua user login. Halaman Hak Akses
+                                // (User Group) tetap khusus Superadmin dan tidak ada di matriks.
+                                // 'warn' = catatan peringatan kecil yang tampil di bawah nama menu.
                                 $menuList = [
                                     ['key' => 'data-konsumen', 'label' => 'Data Konsumen', 'icon' => 'fa-users'],
                                     ['key' => 'data-unit', 'label' => 'Data Unit Servis', 'icon' => 'fa-tools'],
@@ -281,6 +289,8 @@ body, html {
                                     ['key' => 'pengingat-perawatan', 'label' => 'Pengingat Perawatan Berkala', 'icon' => 'fa-calendar-alt'],
                                     ['key' => 'follow-up', 'label' => 'Follow-up Konsumen (Chat & Happy Call)', 'icon' => 'fa-headset'],
                                     ['key' => 'laporan', 'label' => 'Laporan & Riwayat Servis', 'icon' => 'fa-file-alt'],
+                                    ['key' => 'manajemen-pengguna', 'label' => 'Manajemen Pengguna (Data Pengguna)', 'icon' => 'fa-user-friends', 'warn' => 'Hati-hati: role yang diberi akses ini bisa mengelola akun pengguna.'],
+                                    ['key' => 'switch-profile', 'label' => 'Impersonate (Switch Profile)', 'icon' => 'fa-user-secret', 'warn' => 'Hati-hati: bisa masuk sebagai akun lain. Jangan diberikan ke Admin Cabang.'],
                                 ];
                             @endphp
                             @foreach($menuList as $index => $menu)
@@ -291,7 +301,12 @@ body, html {
                                             <div class="p-2 rounded bg-light text-primary">
                                                 <i class="fas {{ $menu['icon'] }}"></i>
                                             </div>
-                                            <span class="text-dark fw-bold" style="font-weight: 600;">{{ $menu['label'] }}</span>
+                                            <div>
+                                                <span class="text-dark fw-bold" style="font-weight: 600;">{{ $menu['label'] }}</span>
+                                                @if(!empty($menu['warn']))
+                                                    <span class="menu-warn"><i class="fas fa-exclamation-triangle me-1"></i>{{ $menu['warn'] }}</span>
+                                                @endif
+                                            </div>
                                         </div>
                                     </td>
                                     <!-- Looping Kolom Akses Berdasarkan Role -->
@@ -324,7 +339,7 @@ body, html {
                 <!-- Footer Simpan Hak Akses -->
                 <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
                     <span class="text-secondary small">
-                        <i class="fas fa-info-circle me-1 text-primary"></i> Superadmin secara otomatis memiliki hak akses ke seluruh fitur sistem. Dashboard, profil, dan notifikasi terbuka untuk semua pengguna yang login, sedangkan Manajemen Pengguna, User Group, dan Switch Profile khusus Superadmin.
+                        <i class="fas fa-info-circle me-1 text-primary"></i> Superadmin secara otomatis memiliki hak akses ke seluruh fitur sistem. Dashboard, profil, dan notifikasi terbuka untuk semua pengguna yang login. Pengaturan Hak Akses (halaman ini) tetap khusus Superadmin.
                     </span>
                     <button type="submit" class="btn btn-primary px-4 py-2 fw-bold rounded-pill shadow-sm" style="background-color: #2563eb; border-color: #2563eb;">
                         <i class="fas fa-save me-1"></i> Simpan Hak Akses

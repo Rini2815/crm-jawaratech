@@ -320,15 +320,26 @@
         $globalNotifCount = 0;
         $todayNotifCount  = 0;
         try {
+            // Cabang akun yang sedang login (kosong = Owner / Digital Marketing, melihat semua cabang)
+            $idCabangNotif = optional(\Illuminate\Support\Facades\Auth::user())->id_cabang;
+
             $belumDihubungi = \Illuminate\Support\Facades\DB::table('tr_follow_up')
-                                ->where('status', 'Belum Dihubungi');
+                                ->where('tr_follow_up.status', 'Belum Dihubungi');
+
+            // Admin cabang: hanya follow-up milik konsumen cabangnya
+            // (tr_follow_up -> ms_unit -> ms_konsumen.id_cabang)
+            if ($idCabangNotif) {
+                $belumDihubungi->join('ms_unit', 'ms_unit.id_unit', '=', 'tr_follow_up.id_unit')
+                               ->join('ms_konsumen', 'ms_konsumen.id_konsumen', '=', 'ms_unit.id_konsumen')
+                               ->where('ms_konsumen.id_cabang', $idCabangNotif);
+            }
 
             // Total antrean yang belum dihubungi (cukup COUNT, tidak perlu ambil semua baris)
             $globalNotifCount = (clone $belumDihubungi)->count();
 
             // Jadwal hari ini atau yang sudah lewat
             $todayNotifCount = (clone $belumDihubungi)
-                                ->whereDate('tanggal_jadwal', '<=', now()->toDateString())
+                                ->whereDate('tr_follow_up.tanggal_jadwal', '<=', now()->toDateString())
                                 ->count();
         } catch (\Throwable $e) {}
 

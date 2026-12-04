@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  * unit milik tiket lain (pelanggan sama, belum ada pembayaran) dipindahkan ke tiket yang sedang diubah,
  * biaya & diskonnya dijumlahkan, lalu tiket lama yang kosong dihapus. Invoice tiket yang digabung ikut dihapus;
  * tiket ini memakai invoicenya sendiri, atau terbit invoice baru bila semua unit sudah Selesai.
+ *
+ * Cabang: admin cabang hanya melihat dan menyimpan data cabangnya sendiri (scope di model + dikunci di sini).
  */
 class RegistrasiController extends Controller
 {
@@ -115,7 +117,9 @@ class RegistrasiController extends Controller
             'tiketSelesai'   => $tiketSelesai,
             'konsumen'       => Konsumen::with('unit')->orderBy('nama')->get(),
             'teknisi'        => Teknisi::orderBy('nama_teknisi')->pluck('nama_teknisi'),
-            'cabang'         => Cabang::orderBy('id_cabang')->get(),
+            // Admin cabang hanya melihat cabangnya sendiri di dropdown
+            'cabang'         => Cabang::when(auth()->user()->id_cabang, fn ($q, $id) => $q->where('id_cabang', $id))
+                                    ->orderBy('id_cabang')->get(),
             'unitSibuk'      => ServisUnit::where('status', 'Pending')->pluck('id_unit')->all(),
             'jenisUnit'      => self::JENIS_UNIT,
             // tanggal closing tiap unit yang sudah Selesai (dipakai form ubah & daftar)
@@ -232,11 +236,11 @@ class RegistrasiController extends Controller
         $teknisi  = Teknisi::where('nama_teknisi', trim($v['teknisi']))->firstOrFail();
         $tglMasuk = Carbon::createFromFormat('Y-m-d', $v['tgl_masuk'])->startOfDay();
 
-        // ---- Cabang: pilihan form, kalau kosong ikut akun login, lalu cabang pertama ----
-        $cabang = !empty($v['id_cabang']) ? Cabang::find($v['id_cabang']) : null;
-        if (!$cabang && auth()->user()->id_cabang) {
-            $cabang = Cabang::find(auth()->user()->id_cabang);
-        }
+        // ---- Cabang: admin cabang dikunci ke cabang akunnya; owner bebas memilih ----
+        $idCabangAkun = auth()->user()->id_cabang;
+        $cabang = $idCabangAkun
+            ? Cabang::find($idCabangAkun)
+            : (!empty($v['id_cabang']) ? Cabang::find($v['id_cabang']) : null);
         if (!$cabang) {
             $cabang = Cabang::orderBy('id_cabang')->first();
         }
@@ -814,11 +818,12 @@ class RegistrasiController extends Controller
         return $pesan;
     }
 
+    // Penomoran dicari TANPA scope cabang, supaya nomor tidak dobel antar cabang
     private function buatNoTiket(): string
     {
         $prefix = 'SRV-' . now()->format('Ym') . '-';
 
-        $terakhir = Servis::where('no_tiket', 'like', $prefix . '%')
+        $terakhir = Servis::withoutGlobalScopes()->where('no_tiket', 'like', $prefix . '%')
             ->orderByRaw('CAST(SUBSTRING(no_tiket, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
             ->value('no_tiket');
 
@@ -831,7 +836,7 @@ class RegistrasiController extends Controller
     {
         $prefix = 'INV-' . $tanggal->format('Ym') . '-';
 
-        $terakhir = Servis::where('no_invoice', 'like', $prefix . '%')
+        $terakhir = Servis::withoutGlobalScopes()->where('no_invoice', 'like', $prefix . '%')
             ->orderByRaw('CAST(SUBSTRING(no_invoice, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
             ->value('no_invoice');
 

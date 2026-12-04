@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\CabangScope;
 use Illuminate\Database\Eloquent\Model;
 
 class Unit extends Model
@@ -13,6 +14,12 @@ class Unit extends Model
         'id_konsumen', 'jenis_unit', 'jenis_unit_lainnya', 'merek',
         'tipe_model', 'interval_bulan', 'garansi_brand',
     ];
+
+    protected static function booted()
+    {
+        // Terfilter lewat konsumen pemiliknya
+        static::addGlobalScope(new CabangScope('konsumen'));
+    }
 
     public function konsumen()
     {

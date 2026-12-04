@@ -10,6 +10,15 @@ use Carbon\Carbon;
 class ReportController extends Controller
 {
     /**
+     * id_cabang akun yang sedang login.
+     * Admin cabang = angka cabangnya (data dibatasi). Owner & marketing = null (semua cabang).
+     */
+    private function idCabangAkun()
+    {
+        return auth()->user()->id_cabang;
+    }
+
+    /**
      * Tentukan periode efektif laporan.
      * - Tidak ada parameter filter sama sekali -> default BULAN INI
  *   (kecuali cetak per konsumen: seluruh riwayatnya)
@@ -102,6 +111,7 @@ class ReportController extends Controller
      *  - filter konsumen: id_konsumen
      *  - pencarian      : cari
      *  - pengurutan     : urut = terbaru | terlama | az | za
+     *  - batas cabang   : admin cabang hanya melihat data cabangnya
      */
     private function buildQuery(Request $request)
     {
@@ -195,6 +205,11 @@ class ReportController extends Controller
         }
         $query->addSelect(DB::raw(($cabang ?: 'NULL') . ' AS cabang'));
 
+        // ===== Batas cabang akun: admin cabang hanya melihat cabangnya sendiri =====
+        if ($idCabangAkun = $this->idCabangAkun()) {
+            $query->where('tr_servis.id_cabang', $idCabangAkun);
+        }
+
         // ===== Filter =====
         if (!empty($idKonsumen)) {
             $query->where('ms_konsumen.id_konsumen', $idKonsumen);
@@ -265,14 +280,19 @@ class ReportController extends Controller
             return collect();
         }
 
-        $q = DB::table('tr_servis');
+        $idCabangAkun = $this->idCabangAkun();
+
+        $q = DB::table('tr_servis')
+            ->when($idCabangAkun, fn ($x, $c) => $x->where('tr_servis.id_cabang', $c));
         if (str_contains($kolom, 'ms_cabang.')) {
             $q->leftJoin('ms_cabang', 'tr_servis.id_cabang', '=', 'ms_cabang.id_cabang');
         }
         $dariData = $q->selectRaw("DISTINCT ($kolom) AS cabang")->pluck('cabang');
 
         $master = (Schema::hasTable('ms_cabang') && Schema::hasColumn('ms_cabang', 'nama_cabang'))
-            ? DB::table('ms_cabang')->pluck('nama_cabang')
+            ? DB::table('ms_cabang')
+                ->when($idCabangAkun, fn ($x, $c) => $x->where('id_cabang', $c))
+                ->pluck('nama_cabang')
             : collect();
 
         $hasil = $master->merge($dariData)->filter(fn ($c) => trim((string) $c) !== '');
@@ -391,14 +411,26 @@ class ReportController extends Controller
         ['dari' => $filterDari, 'sampai' => $filterSampai, 'bulan' => $filterBulan, 'tahun' => $filterTahun]
             = $this->periodeFilter($request);
 
-        // Statistik
-        $totalKonsumen = DB::table('ms_konsumen')->count();
+        $idCabangAkun = $this->idCabangAkun();
+
+        // Statistik (admin cabang hanya menghitung cabangnya)
+        $totalKonsumen = DB::table('ms_konsumen')
+            ->when($idCabangAkun, fn ($q, $c) => $q->where('id_cabang', $c))
+            ->count();
 
         // Closing dihitung dari tanggal selesai, bukan tanggal registrasi
         $closingBulanIni = DB::table('tr_riwayat_status')
             ->where('status_baru', 'Selesai')
             ->where(fn ($q) => $q->whereNull('status_lama')->orWhere('status_lama', '<>', 'Selesai'))
             ->whereBetween('created_at', [Carbon::now()->startOfMonth(), Carbon::now()->endOfMonth()])
+            ->when($idCabangAkun, function ($q, $c) {
+                $q->whereIn('id_servis_unit', function ($s) use ($c) {
+                    $s->select('tr_servis_unit.id_servis_unit')
+                      ->from('tr_servis_unit')
+                      ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+                      ->where('tr_servis.id_cabang', $c);
+                });
+            })
             ->distinct()
             ->count('id_servis_unit');
 
@@ -406,22 +438,28 @@ class ReportController extends Controller
         $garansiAktif = DB::table('tr_servis_unit')
             ->whereNotNull('garansi_berakhir')
             ->whereDate('garansi_berakhir', '>=', Carbon::today()->toDateString())
+            ->when($idCabangAkun, function ($q, $c) {
+                $q->whereIn('id_servis', fn ($s) => $s->select('id_servis')->from('tr_servis')->where('id_cabang', $c));
+            })
             ->count();
 
         $antreanPerawatan = 0;
         $followUpTerkirim = 0;
         try {
-            $antreanPerawatan = DB::table('tr_follow_up')->where('status', 'Belum Dihubungi')->count();
-            $followUpTerkirim = DB::table('tr_follow_up')->where('status', '!=', 'Belum Dihubungi')->count();
+            // Lewat model FollowUp supaya ikut terfilter cabang
+            $antreanPerawatan = \App\Models\FollowUp::where('status', 'Belum Dihubungi')->count();
+            $followUpTerkirim = \App\Models\FollowUp::where('status', '!=', 'Belum Dihubungi')->count();
         } catch (\Exception $e) {}
 
         $totalUnitTahunIni = DB::table('tr_servis_unit')
             ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
+            ->when($idCabangAkun, fn ($q, $c) => $q->where('tr_servis.id_cabang', $c))
             ->whereYear('tr_servis.created_at', date('Y'))
             ->count();
 
         // Pilihan tahun pada filter mengikuti data
         $daftarTahun = DB::table('tr_servis')
+            ->when($idCabangAkun, fn ($q, $c) => $q->where('id_cabang', $c))
             ->selectRaw('YEAR(created_at) as th')->distinct()->pluck('th')
             ->push((int) date('Y'))->unique()->sortDesc()->values();
 
@@ -440,7 +478,7 @@ class ReportController extends Controller
         ));
     }
 
-    /** Query dasar log: riwayat status + servis + konsumen + unit + teknisi */
+    /** Query dasar log: riwayat status + servis + konsumen + unit + teknisi (terfilter cabang akun) */
     private function queryLog()
     {
         return DB::table('tr_riwayat_status as r')
@@ -450,6 +488,7 @@ class ReportController extends Controller
             ->join('ms_unit as u', 'u.id_unit', '=', 'su.id_unit')
             ->leftJoin('ms_teknisi as t', 't.id_teknisi', '=', 's.id_teknisi')
             ->leftJoin('ms_pengguna as p', 'p.id_pengguna', '=', 'r.id_pengguna')
+            ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('s.id_cabang', $c))
             ->select(
                 'r.id_riwayat', 'r.status_lama', 'r.status_baru', 'r.catatan', 'r.created_at',
                 's.no_tiket', 's.no_invoice',
@@ -459,6 +498,17 @@ class ReportController extends Controller
                 't.nama_teknisi',
                 'p.nama as nama_petugas'
             );
+    }
+
+    /** Cek apakah satu baris log milik cabang akun (owner & marketing boleh semua) */
+    private function bolehAksesRiwayat($idRiwayat): bool
+    {
+        return DB::table('tr_riwayat_status as r')
+            ->join('tr_servis_unit as su', 'su.id_servis_unit', '=', 'r.id_servis_unit')
+            ->join('tr_servis as s', 's.id_servis', '=', 'su.id_servis')
+            ->where('r.id_riwayat', $idRiwayat)
+            ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('s.id_cabang', $c))
+            ->exists();
     }
 
     public function kronologis(Request $request)
@@ -522,6 +572,7 @@ class ReportController extends Controller
         // Angka timeline: dihitung per unit, berdasarkan tanggal masuk servis
         $unit = fn () => DB::table('tr_servis_unit as su')
             ->join('tr_servis as s', 's.id_servis', '=', 'su.id_servis')
+            ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('s.id_cabang', $c))
             ->when($rentang, fn ($q) => $q->whereBetween('s.tanggal_masuk', [
                 $rentang[0]->toDateString(), $rentang[1]->toDateString(),
             ]));
@@ -540,8 +591,11 @@ class ReportController extends Controller
         ];
 
         // Pilihan bulan diambil dari data yang ada + bulan berjalan
-        $daftarBulan = DB::table('tr_riwayat_status')
-            ->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as ym")
+        $daftarBulan = DB::table('tr_riwayat_status as r')
+            ->join('tr_servis_unit as su', 'su.id_servis_unit', '=', 'r.id_servis_unit')
+            ->join('tr_servis as s', 's.id_servis', '=', 'su.id_servis')
+            ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('s.id_cabang', $c))
+            ->selectRaw("DATE_FORMAT(r.created_at, '%Y-%m') as ym")
             ->distinct()
             ->pluck('ym')
             ->push(now()->format('Y-m'))
@@ -555,6 +609,7 @@ class ReportController extends Controller
             ->join('tr_servis as s', 's.id_servis', '=', 'su.id_servis')
             ->join('ms_konsumen as k', 'k.id_konsumen', '=', 's.id_konsumen')
             ->join('ms_unit as u', 'u.id_unit', '=', 'su.id_unit')
+            ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('s.id_cabang', $c))
             ->select('su.id_servis_unit', 'su.status', 's.no_tiket', 'k.nama', 'u.jenis_unit', 'u.jenis_unit_lainnya', 'u.merek')
             ->orderByDesc('su.id_servis_unit')
             ->limit(200)
@@ -572,6 +627,14 @@ class ReportController extends Controller
             'id_servis_unit' => 'required|integer|exists:tr_servis_unit,id_servis_unit',
             'catatan'        => 'required|string|max:100',
         ]);
+
+        // Admin cabang hanya boleh menambah log pada unit servis cabangnya
+        $milikAkun = DB::table('tr_servis_unit as su')
+            ->join('tr_servis as s', 's.id_servis', '=', 'su.id_servis')
+            ->where('su.id_servis_unit', $data['id_servis_unit'])
+            ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('s.id_cabang', $c))
+            ->exists();
+        abort_unless($milikAkun, 404);
 
         $statusUnit = DB::table('tr_servis_unit')
             ->where('id_servis_unit', $data['id_servis_unit'])
@@ -591,6 +654,8 @@ class ReportController extends Controller
 
     public function update(Request $request, $id)
     {
+        abort_unless($this->bolehAksesRiwayat($id), 404);
+
         $data = $request->validate(['catatan' => 'required|string|max:100']);
 
         DB::table('tr_riwayat_status')->where('id_riwayat', $id)->update($data);
@@ -600,6 +665,8 @@ class ReportController extends Controller
 
     public function destroy($id)
     {
+        abort_unless($this->bolehAksesRiwayat($id), 404);
+
         DB::table('tr_riwayat_status')->where('id_riwayat', $id)->delete();
 
         return back()->with('sukses_log', 'Log berhasil dihapus.');
@@ -611,7 +678,10 @@ class ReportController extends Controller
 
         $konsumen = null;
         if ($id_konsumen) {
-            $konsumen = DB::table('ms_konsumen')->where('id_konsumen', $id_konsumen)->first();
+            $konsumen = DB::table('ms_konsumen')
+                ->where('id_konsumen', $id_konsumen)
+                ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('id_cabang', $c))
+                ->first();
         }
 
         $riwayatServis = $this->prosesRows($this->buildQuery($request)->get());
@@ -632,7 +702,10 @@ class ReportController extends Controller
 
         $konsumen = null;
         if ($id_konsumen) {
-            $konsumen = DB::table('ms_konsumen')->where('id_konsumen', $id_konsumen)->first();
+            $konsumen = DB::table('ms_konsumen')
+                ->where('id_konsumen', $id_konsumen)
+                ->when($this->idCabangAkun(), fn ($q, $c) => $q->where('id_cabang', $c))
+                ->first();
         }
 
         $riwayatServis = $this->prosesRows($this->buildQuery($request)->get());

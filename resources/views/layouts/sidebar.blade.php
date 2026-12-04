@@ -1,21 +1,47 @@
 @php
     // ===== Penentuan menu yang tampil (kunci sama dengan matriks Hak Akses) =====
     $sbU = auth()->user();
-    $sbIsAdmin = str_contains(strtolower((string) ($sbU->role ?? '')), 'admin');
+    $sbRoleNama = trim((string) ($sbU->role ?? ''));
 
-    $canKonsumen = $sbIsAdmin || $sbU->hasMenu('data-konsumen');
-    $canUnit     = $sbIsAdmin || $sbU->hasMenu('data-unit');
-    $canTeknisi  = $sbIsAdmin || $sbU->hasMenu('data-teknisi');
-    $canRegis    = $sbIsAdmin || $sbU->hasMenu('registrasi-servis');
-    $canClosing  = $sbIsAdmin || $sbU->hasMenu('closing');
-    $canPengingat= $sbIsAdmin || $sbU->hasMenu('pengingat-perawatan');
-    $canFollowUp = $sbIsAdmin || $sbU->hasMenu('follow-up');
-    $canLaporan  = $sbIsAdmin || $sbU->hasMenu('laporan');
+    // Hanya role "Super Administrator" yang melihat semua menu.
+    // (Sebelumnya memakai str_contains 'admin', sehingga "Admin Cabang" ikut dianggap Superadmin.)
+    $sbIsSuper = strcasecmp($sbRoleNama, 'Super Administrator') === 0;
+
+    // Hanya untuk gaya kartu status (warna merah) agar tampilan tidak berubah
+    $sbIsAdmin = str_contains(strtolower($sbRoleNama), 'admin');
+
+    // Hak akses menu role ini dari tabel ms_hak_akses (aksi 'lihat'), sama dengan yang disimpan matriks
+    $sbIzin = [];
+    if (!$sbIsSuper) {
+        try {
+            $sbIzin = \Illuminate\Support\Facades\DB::table('ms_hak_akses')
+                ->where('id_role', $sbU->id_role)
+                ->where('aksi', 'lihat')
+                ->pluck('modul')
+                ->all();
+        } catch (\Throwable $e) {
+            $sbIzin = [];
+        }
+    }
+    $sbBoleh = fn (string $kunci) => $sbIsSuper || in_array($kunci, $sbIzin, true);
+
+    $canKonsumen = $sbBoleh('data-konsumen');
+    $canUnit     = $sbBoleh('data-unit');
+    $canTeknisi  = $sbBoleh('data-teknisi');
+    $canRegis    = $sbBoleh('registrasi-servis');
+    $canClosing  = $sbBoleh('closing');
+    $canPengingat= $sbBoleh('pengingat-perawatan');
+    $canFollowUp = $sbBoleh('follow-up');
+    $canLaporan  = $sbBoleh('laporan');
 
     $showDataMaster    = $canKonsumen || $canUnit || $canTeknisi;
     $showLayananServis = $canRegis || $canClosing;
     $showDashSub       = $canPengingat || $canFollowUp;
-    $showUserMgmt      = $sbIsAdmin; // khusus Superadmin
+
+    // Manajemen Pengguna: tampil kalau role diberi akses di matriks (Superadmin selalu)
+    $showUserMgmt      = $sbBoleh('manajemen-pengguna');
+    // Switch Profile (Impersonate): tetap khusus Superadmin
+    $showImpersonate   = $sbIsSuper;
     $showHeadingCrm    = $showDataMaster || $showLayananServis || $showUserMgmt;
 
     // Halaman Manajemen Pengguna (gabungan Data Pengguna + Hak Akses)
@@ -97,7 +123,7 @@
             </div>
             @endif
 
-            <!-- 3. MANAJEMEN PENGGUNA (khusus Superadmin) - SATU MENU, SATU HALAMAN (tab Data Pengguna + Hak Akses) -->
+            <!-- 3. MANAJEMEN PENGGUNA (Superadmin, atau role yang diberi akses di matriks) -->
             @if($showUserMgmt)
                 <a class="nav-link menu-box" 
                    href="{{ route('data-pengguna.index') }}" 
@@ -156,10 +182,10 @@
             </a>
             <div class="collapse {{ $pengaturanAktif ? 'show' : '' }}" id="collapsePengaturan" data-bs-parent="#sidenavAccordion">
                 <nav class="sb-sidenav-menu-nested nav">
-                    <a class="nav-link {{ $showUserMgmt ? 'sub-item-divider' : '' }} {{ request()->routeIs('profile.edit', 'password.edit', 'team.manage') ? 'text-info fw-bold active-sub' : '' }}" href="{{ route('profile.edit') }}">
+                    <a class="nav-link {{ $showImpersonate ? 'sub-item-divider' : '' }} {{ request()->routeIs('profile.edit', 'password.edit', 'team.manage') ? 'text-info fw-bold active-sub' : '' }}" href="{{ route('profile.edit') }}">
                         <i class="fas fa-user-circle me-2 text-white"></i> Profil & Ubah Password
                     </a>
-                    @if($showUserMgmt)
+                    @if($showImpersonate)
                     <a class="nav-link {{ request()->routeIs('users.profile-auth*') ? 'text-info fw-bold active-sub' : '' }}" href="{{ route('users.profile-auth') }}">
                         <i class="fas fa-id-badge me-2 text-white"></i> Impersonate / Switch Profile
                     </a>

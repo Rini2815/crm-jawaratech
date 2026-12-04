@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\CabangScope;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -25,6 +26,19 @@ class Servis extends Model
         'tanggal_dp'        => 'date',
         'tanggal_pelunasan' => 'date',
     ];
+
+    protected static function booted()
+    {
+        static::addGlobalScope(new CabangScope);
+
+        // Akun admin cabang: tiket selalu atas nama cabang akunnya
+        static::creating(function ($model) {
+            $user = auth()->user();
+            if ($user && $user->id_cabang !== null) {
+                $model->id_cabang = $user->id_cabang;
+            }
+        });
+    }
 
     public function cabang()
     {

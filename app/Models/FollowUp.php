@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\CabangScope;
 use Illuminate\Database\Eloquent\Model;
 
 class FollowUp extends Model
@@ -19,6 +20,12 @@ class FollowUp extends Model
         'tanggal_jadwal_ulang' => 'date',
         'waktu_kontak'         => 'datetime',
     ];
+
+    protected static function booted()
+    {
+        // Terfilter lewat unit -> konsumen -> id_cabang
+        static::addGlobalScope(new CabangScope('unit.konsumen'));
+    }
 
     public function unit()
     {

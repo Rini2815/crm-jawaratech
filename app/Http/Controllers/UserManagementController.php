@@ -3,23 +3,94 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\Cabang;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class UserManagementController extends Controller
 {
+    // Role bawaan: tidak pernah dihapus otomatis dan selalu boleh melihat SEMUA cabang (id_cabang kosong)
+    private const ROLE_SEMUA_CABANG = ['Super Administrator', 'Digital Marketing'];
+
+    // Role yang tidak ikut terhapus otomatis walaupun sudah tidak ada penggunanya
+    // (Admin Cabang dijaga supaya pengaturan menunya tidak hilang)
+    private const ROLE_DIJAGA = ['Super Administrator', 'Digital Marketing', 'Admin Cabang'];
+
+    /**
+     * Akun yang sedang login (saat impersonate, ini adalah akun yang ditiru).
+     */
+    private function saya(): User
+    {
+        return Auth::user();
+    }
+
+    /**
+     * Hanya Super Administrator yang mengelola semua cabang, semua role, dan tab Hak Akses.
+     */
+    private function sayaSuper(): bool
+    {
+        $peran = $this->saya()->peran;
+
+        return $peran && strcasecmp(trim($peran->nama_role), 'Super Administrator') === 0;
+    }
+
+    /**
+     * Non-Superadmin wajib punya cabang. Tanpa cabang, filter cabang tidak bisa dipasang
+     * dan akun itu bisa mengelola semua pengguna, jadi ditolak saja.
+     */
+    private function pastikanBolehKelola(): void
+    {
+        if (!$this->sayaSuper() && !$this->saya()->id_cabang) {
+            abort(403, 'Akun Anda belum memiliki cabang, hubungi Super Administrator.');
+        }
+    }
+
+    /**
+     * Pengguna yang boleh diubah/dihapus akun ini.
+     * Superadmin: semua. Non-Superadmin: hanya pengguna di cabangnya sendiri.
+     */
+    private function queryPengguna()
+    {
+        $q = User::query();
+
+        if (!$this->sayaSuper()) {
+            $q->where('id_cabang', $this->saya()->id_cabang);
+        }
+
+        return $q;
+    }
+
     public function index()
     {
-        // 1. Mengambil semua data pengguna beserta role-nya
-        $users = User::with('peran')->get();
+        $this->pastikanBolehKelola();
 
-        // 2. Role tambahan (selain dua role bawaan) dari tabel ms_role,
-        //    supaya otomatis tampil di modal create/edit
+        $isSuper = $this->sayaSuper();
+        $me      = $this->saya();
+
+        // Daftar cabang untuk dropdown "Cabang" di form tambah/ubah pengguna
+        // (non-Superadmin hanya melihat cabangnya sendiri)
+        $cabang = Cabang::orderBy('id_cabang')
+            ->when(!$isSuper, fn ($q) => $q->where('id_cabang', $me->id_cabang))
+            ->get();
+        $namaCabang = $cabang->pluck('nama_cabang', 'id_cabang');
+
+        // 1. Mengambil data pengguna beserta role-nya
+        //    Tiap pengguna diberi atribut nama_cabang ("Semua Cabang" bila id_cabang kosong)
+        $users = $this->queryPengguna()->with('peran')->get();
+        $users->each(function ($u) use ($namaCabang) {
+            $u->setAttribute('nama_cabang', $u->id_cabang ? ($namaCabang[$u->id_cabang] ?? '-') : 'Semua Cabang');
+        });
+
+        // 2. Role tambahan untuk dropdown modal create/edit.
+        //    Non-Superadmin hanya boleh memakai rolenya sendiri (tidak bisa menaikkan hak akses).
         $customRoles = Role::whereNotIn('nama_role', ['Super Administrator', 'Digital Marketing'])
+            ->when(!$isSuper, fn ($q) => $q->where('id_role', $me->id_role))
             ->orderBy('id_role')
             ->get()
             ->map(fn($role) => [
@@ -29,36 +100,44 @@ class UserManagementController extends Controller
             ])
             ->all();
 
-        // 3. Data untuk tab Hak Akses: jumlah user per role
-        $jumlahPerRole = User::select('id_role', DB::raw('COUNT(*) as total'))
-            ->groupBy('id_role')
-            ->pluck('total', 'id_role');
-
-        // 4. Data untuk tab Hak Akses: daftar seluruh role dari ms_role
-        $rolesData = Role::orderBy('id_role')->get()->map(function ($role) use ($jumlahPerRole) {
-            return [
-                'id'          => $role->id_role,
-                'name'        => $role->nama_role,
-                'description' => $role->deskripsi,
-                'users'       => (int) ($jumlahPerRole[$role->id_role] ?? 0),
-                'status'      => 'Active',
-            ];
-        })->all();
-
-        $totalGroups = count($rolesData);
-
-        // 5. Data untuk tab Hak Akses: matriks perizinan dari ms_hak_akses (aksi 'lihat'),
-        //    bentuk: [nama_role][menu] = 1
+        // Tab Hak Akses hanya untuk Superadmin
+        $rolesData   = [];
+        $totalGroups = 0;
         $permissions = [];
-        $hakAkses = DB::table('ms_hak_akses')
-            ->join('ms_role', 'ms_role.id_role', '=', 'ms_hak_akses.id_role')
-            ->where('ms_hak_akses.aksi', 'lihat')
-            ->select('ms_role.nama_role', 'ms_hak_akses.modul')
-            ->get();
 
-        foreach ($hakAkses as $row) {
-            $permissions[$row->nama_role][$row->modul] = 1;
+        if ($isSuper) {
+            // 3. Jumlah user per role
+            $jumlahPerRole = User::select('id_role', DB::raw('COUNT(*) as total'))
+                ->groupBy('id_role')
+                ->pluck('total', 'id_role');
+
+            // 4. Daftar seluruh role dari ms_role
+            $rolesData = Role::orderBy('id_role')->get()->map(function ($role) use ($jumlahPerRole) {
+                return [
+                    'id'          => $role->id_role,
+                    'name'        => $role->nama_role,
+                    'description' => $role->deskripsi,
+                    'users'       => (int) ($jumlahPerRole[$role->id_role] ?? 0),
+                    'status'      => 'Active',
+                ];
+            })->all();
+
+            $totalGroups = count($rolesData);
+
+            // 5. Matriks perizinan dari ms_hak_akses (aksi 'lihat'), bentuk: [nama_role][menu] = 1
+            $hakAkses = DB::table('ms_hak_akses')
+                ->join('ms_role', 'ms_role.id_role', '=', 'ms_hak_akses.id_role')
+                ->where('ms_hak_akses.aksi', 'lihat')
+                ->select('ms_role.nama_role', 'ms_hak_akses.modul')
+                ->get();
+
+            foreach ($hakAkses as $row) {
+                $permissions[$row->nama_role][$row->modul] = 1;
+            }
         }
+
+        // true = tab "Hak Akses" (matriks & tambah/hapus role) boleh ditampilkan
+        $bolehKelolaRole = $isSuper;
 
         // 6. Kirim semua variabel ke view gabungan
         return view('user-management.index', compact(
@@ -66,23 +145,41 @@ class UserManagementController extends Controller
             'customRoles',
             'rolesData',
             'totalGroups',
-            'permissions'
+            'permissions',
+            'cabang',
+            'bolehKelolaRole'
         ));
     }
 
     public function store(Request $request)
     {
+        $this->pastikanBolehKelola();
+
+        // Non-Superadmin: role dipaksa sama dengan rolenya sendiri, cabang dipaksa ke cabangnya
+        if (!$this->sayaSuper()) {
+            $request->merge([
+                'role'      => $this->saya()->peran->nama_role,
+                'id_cabang' => $this->saya()->id_cabang,
+            ]);
+        }
+
         // 1. Validasi data yang masuk dari form modal
         //    (username boleh dikosongkan, nanti dibuat otomatis dari email)
+        //    Cabang wajib dipilih untuk role selain Super Administrator dan Digital Marketing
         $request->validate([
             'name'        => 'required|string|max:45',
             'username'    => 'nullable|string|max:45|alpha_dash|unique:ms_pengguna,username',
             'email'       => 'required|string|email|max:45|unique:ms_pengguna,email',
             'role'        => 'required|string|exists:ms_role,nama_role',
+            'id_cabang'   => [
+                Rule::requiredIf(fn () => !in_array($request->role, self::ROLE_SEMUA_CABANG, true)),
+                'nullable',
+                'exists:ms_cabang,id_cabang',
+            ],
             'status'      => 'nullable|string',
             'no_whatsapp' => 'nullable|string|max:15',
             'password'    => 'required|string|min:8|confirmed',
-        ]);
+        ], $this->pesanCabang());
 
         // 2. Ubah nama role dari form menjadi id_role
         $role = Role::where('nama_role', $request->role)->firstOrFail();
@@ -90,6 +187,7 @@ class UserManagementController extends Controller
         // 3. Memasukkan data ke dalam database
         User::create([
             'id_role'     => $role->id_role,
+            'id_cabang'   => $this->tentukanCabang($request->role, $request->id_cabang),
             'username'    => $request->filled('username') ? $request->username : $this->buatUsername($request->email),
             'nama'        => $request->name,
             'email'       => $request->email,
@@ -104,23 +202,39 @@ class UserManagementController extends Controller
 
     public function update(Request $request, $id)
     {
-        $user = User::findOrFail($id);
+        $this->pastikanBolehKelola();
+
+        // Non-Superadmin hanya bisa mengubah pengguna di cabangnya sendiri (selain itu 404)
+        $user = $this->queryPengguna()->where('id_pengguna', $id)->firstOrFail();
+
+        if (!$this->sayaSuper()) {
+            $request->merge([
+                'role'      => $this->saya()->peran->nama_role,
+                'id_cabang' => $this->saya()->id_cabang,
+            ]);
+        }
 
         $request->validate([
             'name'        => 'required|string|max:45',
             'username'    => 'nullable|string|max:45|alpha_dash|unique:ms_pengguna,username,' . $id . ',id_pengguna',
             'email'       => 'required|string|email|max:45|unique:ms_pengguna,email,' . $id . ',id_pengguna',
             'role'        => 'required|string|exists:ms_role,nama_role',
+            'id_cabang'   => [
+                Rule::requiredIf(fn () => !in_array($request->role, self::ROLE_SEMUA_CABANG, true)),
+                'nullable',
+                'exists:ms_cabang,id_cabang',
+            ],
             'status'      => 'nullable|string',
             'no_whatsapp' => 'nullable|string|max:15',
             'password'    => 'nullable|string|min:8|confirmed',
-        ]);
+        ], $this->pesanCabang());
 
         $role = Role::where('nama_role', $request->role)->firstOrFail();
 
-        $user->nama    = $request->name;
-        $user->email   = $request->email;
-        $user->id_role = $role->id_role;
+        $user->nama      = $request->name;
+        $user->email     = $request->email;
+        $user->id_role   = $role->id_role;
+        $user->id_cabang = $this->tentukanCabang($request->role, $request->id_cabang);
 
         if ($request->filled('username')) {
             $user->username = $request->username;
@@ -145,7 +259,10 @@ class UserManagementController extends Controller
 
     public function destroy($id)
     {
-        $user = User::findOrFail($id);
+        $this->pastikanBolehKelola();
+
+        // Non-Superadmin hanya bisa menghapus pengguna di cabangnya sendiri (selain itu 404)
+        $user = $this->queryPengguna()->where('id_pengguna', $id)->firstOrFail();
 
         if (auth()->id() == $user->id_pengguna) {
             return redirect()->route('hak-akses')->with('error', 'Gagal! Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif.');
@@ -163,12 +280,12 @@ class UserManagementController extends Controller
 
         // Hapus role dari ms_role jika sudah tidak dipakai pengguna mana pun,
         // supaya card role tersebut ikut hilang dari halaman manajemen pengguna.
-        // Dua role bawaan tidak pernah dihapus.
+        // Role bawaan dan Admin Cabang tidak pernah dihapus.
         $role = Role::find($idRole);
 
         if (
             $role
-            && !in_array($role->nama_role, ['Super Administrator', 'Digital Marketing'])
+            && !in_array($role->nama_role, self::ROLE_DIJAGA, true)
             && !User::where('id_role', $idRole)->exists()
         ) {
             try {
@@ -184,6 +301,28 @@ class UserManagementController extends Controller
         }
 
         return redirect()->route('hak-akses')->with('success', 'Data pengguna berhasil dihapus permanen!');
+    }
+
+    /**
+     * Cabang yang disimpan untuk akun:
+     * Super Administrator & Digital Marketing selalu kosong (melihat semua cabang),
+     * role lain memakai cabang yang dipilih di form.
+     */
+    private function tentukanCabang(string $namaRole, $idCabang): ?int
+    {
+        if (in_array($namaRole, self::ROLE_SEMUA_CABANG, true)) {
+            return null;
+        }
+
+        return $idCabang ? (int) $idCabang : null;
+    }
+
+    private function pesanCabang(): array
+    {
+        return [
+            'id_cabang.required' => 'Cabang wajib dipilih untuk role ini.',
+            'id_cabang.exists'   => 'Cabang yang dipilih tidak valid.',
+        ];
     }
 
     /**

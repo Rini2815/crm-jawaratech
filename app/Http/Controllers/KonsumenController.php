@@ -13,13 +13,18 @@ class KonsumenController extends Controller
     public function index()
     {
         // Konsumen terbaru di paling atas (ikut membawa nama cabang)
+        // Admin cabang hanya melihat konsumen cabangnya (diatur oleh scope di model)
         $konsumen = Konsumen::select('ms_konsumen.*', 'ms_cabang.nama_cabang')
             ->withCount('unit')
             ->leftJoin('ms_cabang', 'ms_cabang.id_cabang', '=', 'ms_konsumen.id_cabang')
             ->orderByDesc('ms_konsumen.id_konsumen')
             ->get();
 
-        $cabang = DB::table('ms_cabang')->orderBy('id_cabang')->get();
+        // Admin cabang hanya melihat cabangnya sendiri di dropdown
+        $cabang = DB::table('ms_cabang')
+            ->when(auth()->user()->id_cabang, fn ($q, $id) => $q->where('id_cabang', $id))
+            ->orderBy('id_cabang')
+            ->get();
 
         $totalKonsumen = $konsumen->count();
         $totalUnit     = Unit::count();
@@ -36,6 +41,9 @@ class KonsumenController extends Controller
     public function store(Request $request)
     {
         $request->merge(['no_wa' => preg_replace('/\D/', '', (string) $request->no_wa)]);
+
+        // Admin cabang dikunci ke cabang akunnya; owner bebas memilih
+        $request->merge(['id_cabang' => auth()->user()->id_cabang ?? $request->id_cabang]);
 
         $request->validate([
             'id_cabang'      => 'required|exists:ms_cabang,id_cabang',
@@ -65,6 +73,9 @@ class KonsumenController extends Controller
         $konsumen = Konsumen::findOrFail($id);
 
         $request->merge(['no_wa' => preg_replace('/\D/', '', (string) $request->no_wa)]);
+
+        // Admin cabang dikunci ke cabang akunnya; owner bebas memilih
+        $request->merge(['id_cabang' => auth()->user()->id_cabang ?? $request->id_cabang]);
 
         $request->validate([
             'id_cabang' => 'required|exists:ms_cabang,id_cabang',
@@ -137,7 +148,8 @@ class KonsumenController extends Controller
 
         $mulai = strlen($prefix) + 2; // posisi angka setelah "PREFIX-"
 
-        $terakhir = Konsumen::where('kode_konsumen', 'like', $prefix . '-%')
+        // Tanpa scope cabang, supaya nomor urut tidak bentrok antar cabang
+        $terakhir = Konsumen::withoutGlobalScopes()->where('kode_konsumen', 'like', $prefix . '-%')
             ->lockForUpdate()
             ->orderByRaw('CAST(SUBSTRING(kode_konsumen, ?) AS UNSIGNED) DESC', [$mulai])
             ->value('kode_konsumen');

@@ -123,7 +123,8 @@
         .foot { margin-top: 14px; padding-top: 9px; border-top: 1px solid var(--garis); text-align: center; color: #475569; font-size: 10.5px; line-height: 1.6; }
         .foot strong { color: var(--navy); }
 
-        @page { size: A4; margin: 8mm; }
+        /* Tanpa "size": ukuran kertas mengikuti pilihan di dialog cetak (A5, A4, A3, dst) */
+        @page { margin: 8mm; }
         @media print {
             body { background: #fff; }
             .no-print { display: none !important; }
@@ -131,6 +132,13 @@
             .grid, .ttd, .ringkas { page-break-inside: avoid; }
             tr { page-break-inside: avoid; }
         }
+
+        /* Skala isi nota mengikuti lebar halaman cetak (A4 tegak = 1). Isi dibesarkan/dikecilkan agar tetap memenuhi kertas */
+        @media print and (max-width: 560px)                        { .nota { zoom: .68; } }   /* A5 */
+        @media print and (min-width: 561px) and (max-width: 680px) { .nota { zoom: .85; } }   /* B5 */
+        @media print and (min-width: 900px)                        { .nota { zoom: 1.45; } }  /* A3 */
+        @media print and (min-width: 1300px)                       { .nota { zoom: 2; } }     /* A2 */
+        @media print and (min-width: 1800px)                       { .nota { zoom: 2.9; } }   /* A1 */
     </style>
 </head>
 <body>

@@ -12,25 +12,37 @@ class DashboardController extends Controller
         $bulanIni = now()->month;
         $tahunIni = now()->year;
 
+        // Admin cabang hanya melihat angka cabangnya. Owner & marketing (id_cabang kosong) melihat semua.
+        $idCabang = auth()->user()->id_cabang;
+
         // Nama jenis unit: kalau "Lainnya", pakai nama yang diketik manual
         $namaJenis = "CASE WHEN ms_unit.jenis_unit = 'Lainnya' AND ms_unit.jenis_unit_lainnya IS NOT NULL AND ms_unit.jenis_unit_lainnya <> '' THEN ms_unit.jenis_unit_lainnya ELSE ms_unit.jenis_unit END";
 
-        // Query dasar: unit servis -> header servis -> unit
+        // Query dasar: unit servis -> header servis -> unit (sudah terfilter cabang)
         $unitServis = fn () => DB::table('tr_servis_unit')
             ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
-            ->join('ms_unit', 'tr_servis_unit.id_unit', '=', 'ms_unit.id_unit');
+            ->join('ms_unit', 'tr_servis_unit.id_unit', '=', 'ms_unit.id_unit')
+            ->when($idCabang, fn ($q, $c) => $q->where('tr_servis.id_cabang', $c));
 
         // 1. Angka untuk Kartu Statistik (dihitung per unit)
-        $totalKonsumen = DB::table('ms_konsumen')->count();
-        $servisMasuk = DB::table('tr_servis_unit')->count();
-        $servisSelesai = DB::table('tr_servis_unit')->where('status', 'Selesai')->count();
-        $jadwalPerawatan = DB::table('tr_follow_up')->where('status', 'Belum Dihubungi')->count();
+        $totalKonsumen = DB::table('ms_konsumen')
+            ->when($idCabang, fn ($q, $c) => $q->where('id_cabang', $c))
+            ->count();
+        $servisMasuk = $unitServis()->count();
+        $servisSelesai = $unitServis()->where('tr_servis_unit.status', 'Selesai')->count();
+        $jadwalPerawatan = DB::table('tr_follow_up')
+            ->join('ms_unit', 'tr_follow_up.id_unit', '=', 'ms_unit.id_unit')
+            ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
+            ->when($idCabang, fn ($q, $c) => $q->where('ms_konsumen.id_cabang', $c))
+            ->where('tr_follow_up.status', 'Belum Dihubungi')
+            ->count();
 
         // 2. Data Tabel Antrean (tr_servis_unit -> tr_servis -> ms_konsumen, dan -> ms_unit)
         $antreanTerbaru = DB::table('tr_servis_unit')
             ->join('tr_servis', 'tr_servis_unit.id_servis', '=', 'tr_servis.id_servis')
             ->join('ms_unit', 'tr_servis_unit.id_unit', '=', 'ms_unit.id_unit')
             ->join('ms_konsumen', 'tr_servis.id_konsumen', '=', 'ms_konsumen.id_konsumen')
+            ->when($idCabang, fn ($q, $c) => $q->where('tr_servis.id_cabang', $c))
             ->select('ms_konsumen.nama', 'tr_servis_unit.status')
             ->selectRaw($namaJenis . ' AS jenis_unit')
             ->orderByDesc('tr_servis_unit.id_servis_unit')
@@ -56,14 +68,15 @@ class DashboardController extends Controller
         // 4. Data Chart Pie (Proporsi Status Servis)
         //    Status sekarang hanya 'Pending' dan 'Selesai'.
         //    'Pending' ditampilkan di bagian "Pengecekan", 'Menunggu' selalu 0.
-        $statusSelesai = DB::table('tr_servis_unit')->where('status', 'Selesai')->count();
-        $statusPengecekan = DB::table('tr_servis_unit')->where('status', 'Pending')->count();
+        $statusSelesai = $unitServis()->where('tr_servis_unit.status', 'Selesai')->count();
+        $statusPengecekan = $unitServis()->where('tr_servis_unit.status', 'Pending')->count();
         $statusMenunggu = 0;
 
         // 5. Data List Pengingat Servis Berkala (tr_follow_up -> ms_unit -> ms_konsumen)
         $listPengingat = DB::table('tr_follow_up')
             ->join('ms_unit', 'tr_follow_up.id_unit', '=', 'ms_unit.id_unit')
             ->join('ms_konsumen', 'ms_unit.id_konsumen', '=', 'ms_konsumen.id_konsumen')
+            ->when($idCabang, fn ($q, $c) => $q->where('ms_konsumen.id_cabang', $c))
             ->where('tr_follow_up.status', 'Belum Dihubungi')
             ->select('ms_konsumen.nama', 'ms_konsumen.no_whatsapp', 'tr_follow_up.kategori')
             ->selectRaw($namaJenis . ' AS jenis_unit')

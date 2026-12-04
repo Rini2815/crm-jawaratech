@@ -197,8 +197,24 @@ body, html {
             </div>
 
             <div class="d-flex align-items-center flex-wrap gap-2">
+                <!-- Filter Cabang: hanya untuk Owner & Digital Marketing (akun admin cabang otomatis terbatas ke cabangnya) -->
+                @if($bolehFilterCabang)
+                <form action="{{ route('followup.index') }}" method="GET" class="m-0">
+                    <input type="hidden" name="urut" value="{{ $urut }}">
+                    <select name="id_cabang" class="form-select form-select-sm bg-white text-dark" onchange="this.form.submit()" style="border-radius: 20px; border: 1px solid #cbd5e1; font-size: 0.875rem; min-width: 170px;">
+                        <option value="">Cabang: Semua</option>
+                        @foreach($daftarCabang as $c)
+                            <option value="{{ $c->id_cabang }}" {{ (string) $filterCabang === (string) $c->id_cabang ? 'selected' : '' }}>Cabang: {{ $c->nama_cabang }}</option>
+                        @endforeach
+                    </select>
+                </form>
+                @endif
+
                 <!-- Pilihan Urutan -->
                 <form action="{{ route('followup.index') }}" method="GET" class="m-0">
+                    @if($bolehFilterCabang && $filterCabang !== '')
+                        <input type="hidden" name="id_cabang" value="{{ $filterCabang }}">
+                    @endif
                     <select name="urut" class="form-select form-select-sm bg-white text-dark" onchange="this.form.submit()" style="border-radius: 20px; border: 1px solid #cbd5e1; font-size: 0.875rem; min-width: 170px;">
                         <option value="terbaru" {{ $urut === 'terbaru' ? 'selected' : '' }}>Urutkan: Terbaru</option>
                         <option value="terlama" {{ $urut === 'terlama' ? 'selected' : '' }}>Urutkan: Terlama</option>

@@ -77,6 +77,37 @@ body, html {
     border-color: #cbd5e1 !important;
 }
 
+/* ===== Tombol aksi sejajar mendatar ===== */
+.super-thick-table .kolom-aksi {
+    width: 1%;              /* kolom mengikuti lebar tombol */
+    white-space: nowrap;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+.aksi-group {
+    display: flex;
+    flex-wrap: nowrap;      /* tidak boleh turun ke bawah */
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+}
+.aksi-group form {
+    display: flex;
+    margin: 0;
+}
+.aksi-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 0.75rem;
+    line-height: 1;
+    border-radius: 6px;
+}
+
 /* Daftar unit di dalam satu tiket */
 .unit-item { padding: 6px 0; border-bottom: 1px dashed #cbd5e1; }
 .unit-item:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -308,14 +339,14 @@ body, html {
                         <tr>
                             <th class="py-3 text-white text-center" style="width: 3%;">NO</th>
                             <th class="py-3 text-white text-center" style="width: 10%;">NO TIKET / SPK</th>
-                            <th class="py-3 text-white text-center" style="width: 14%;">PELANGGAN</th>
+                            <th class="py-3 text-white text-center" style="width: 13%;">PELANGGAN</th>
                             <th class="py-3 text-white text-center" style="width: 8%;">TGL MASUK</th>
-                            <th class="py-3 text-white text-center" style="width: 25%;">UNIT, KELUHAN &amp; STATUS UNIT</th>
+                            <th class="py-3 text-white text-center" style="width: 24%;">UNIT, KELUHAN &amp; STATUS UNIT</th>
                             <th class="py-3 text-white text-center" style="width: 9%;">TEKNISI</th>
-                            <th class="py-3 text-white text-center" style="width: 10%;">GRAND TOTAL</th>
-                            <th class="py-3 text-white text-center" style="width: 9%;">PEMBAYARAN</th>
+                            <th class="py-3 text-white text-center" style="width: 9%;">GRAND TOTAL</th>
+                            <th class="py-3 text-white text-center" style="width: 8%;">PEMBAYARAN</th>
                             <th class="py-3 text-white text-center" style="width: 7%;">STATUS</th>
-                            <th class="py-3 text-white text-center" style="width: 8%;">AKSI</th>
+                            <th class="py-3 text-white text-center kolom-aksi">AKSI</th>
                         </tr>
                     </thead>
                     <tbody style="font-weight: 500;">
@@ -378,18 +409,18 @@ body, html {
                                     <span class="badge crm-badge badge-dicek"><i class="fas fa-hourglass-half mr-1 me-1"></i> Pending</span>
                                 @endif
                             </td>
-                            <td class="py-3 text-center">
-                                <div class="d-flex justify-content-center align-items-center flex-wrap gap-1">
-                                    <button type="button" class="btn btn-sm btn-outline-primary shadow-sm px-2 py-1" title="Ubah data" data-toggle="modal" data-target="#modalEditRegistrasi{{ $t->id_servis }}"><i class="fas fa-edit"></i></button>
-                                    <a href="{{ route('registrasi-servis.cetak', $t->id_servis) }}" target="_blank" class="btn btn-sm btn-outline-success shadow-sm px-2 py-1" title="Cetak Tanda Terima"><i class="fas fa-print"></i></a>
+                            <td class="py-3 text-center kolom-aksi">
+                                <div class="aksi-group">
+                                    <button type="button" class="btn btn-outline-primary shadow-sm aksi-btn" title="Ubah data" data-toggle="modal" data-target="#modalEditRegistrasi{{ $t->id_servis }}"><i class="fas fa-edit"></i></button>
+                                    <a href="{{ route('registrasi-servis.cetak', $t->id_servis) }}" target="_blank" class="btn btn-outline-success shadow-sm aksi-btn" title="Cetak Tanda Terima"><i class="fas fa-print"></i></a>
                                     @if($t->no_invoice)
-                                        <a href="{{ route('closing.cetak', $t->id_servis) }}" target="_blank" class="btn btn-sm btn-outline-dark shadow-sm px-2 py-1" title="Cetak Invoice"><i class="fas fa-file-invoice-dollar"></i></a>
+                                        <a href="{{ route('closing.cetak', $t->id_servis) }}" target="_blank" class="btn btn-outline-dark shadow-sm aksi-btn" title="Cetak Invoice"><i class="fas fa-file-invoice-dollar"></i></a>
                                     @endif
 
-                                    <form action="{{ route('registrasi-servis.destroy', $t->id_servis) }}" method="POST" class="d-inline form-hapus" data-judul="Yakin ingin menghapus?" data-pesan="Tiket {{ $t->no_tiket }} akan dihapus dan tidak dapat dikembalikan.">
+                                    <form action="{{ route('registrasi-servis.destroy', $t->id_servis) }}" method="POST" class="form-hapus" data-judul="Yakin ingin menghapus?" data-pesan="Tiket {{ $t->no_tiket }} akan dihapus dan tidak dapat dikembalikan.">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-outline-danger shadow-sm px-2 py-1" title="Hapus"><i class="fas fa-trash"></i></button>
+                                        <button type="submit" class="btn btn-outline-danger shadow-sm aksi-btn" title="Hapus"><i class="fas fa-trash"></i></button>
                                     </form>
                                 </div>
                             </td>
